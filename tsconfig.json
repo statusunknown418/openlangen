@@ -1,0 +1,3 @@
+{
+  "extends": "@openlangen/config/tsconfig.base.json"
+}
