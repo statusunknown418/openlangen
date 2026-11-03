@@ -1,0 +1,46 @@
+diff --git a/dist/client-8obFJIz8.d.ts b/dist/client-8obFJIz8.d.ts
+index b0151f5485bed99f245e70f8507c57b9a1eb8ff5..b3c4e16e60d0a43ba4f765109ce2e365a1279d93 100644
+--- a/dist/client-8obFJIz8.d.ts
++++ b/dist/client-8obFJIz8.d.ts
+@@ -523,5 +523,5 @@ declare const polarClient: () => {
+   };
+ };
+ //#endregion
+-export { SelectSeatProductsForMemberInput as _, CheckoutParams as a, WebhooksOptions as c, usage as d, PortalConfig as f, SelectSeatProductsForMember as g, PolarOrganizationOptions as h, CheckoutOptions as i, webhooks$1 as l, PolarOrganizationCustomerCreateParams as m, polarClient as n, checkout as o, portal as p, polar as r, PolarOptions as s, PolarEmbedCheckoutType as t, UsageOptions as u };
++export { SelectSeatProductsForMemberInput as _, CheckoutParams as a, PolarBetterAuthPlugin as b, WebhooksOptions as c, usage as d, PortalConfig as f, SelectSeatProductsForMember as g, PolarOrganizationOptions as h, CheckoutOptions as i, webhooks$1 as l, PolarOrganizationCustomerCreateParams as m, polarClient as n, checkout as o, portal as p, polar as r, PolarOptions as s, PolarEmbedCheckoutType as t, UsageOptions as u };
+ //# sourceMappingURL=client-8obFJIz8.d.ts.map
+\ No newline at end of file
+diff --git a/dist/client-DC8W6Slx.d.cts b/dist/client-DC8W6Slx.d.cts
+index 7e2d06361831f234c5c0b405b394209712f32d26..c03f033f808dd8ac205e7ab6b46b498b8be207ca 100644
+--- a/dist/client-DC8W6Slx.d.cts
++++ b/dist/client-DC8W6Slx.d.cts
+@@ -523,5 +523,5 @@ declare const polarClient: () => {
+   };
+ };
+ //#endregion
+-export { SelectSeatProductsForMemberInput as _, CheckoutParams as a, WebhooksOptions as c, usage as d, PortalConfig as f, SelectSeatProductsForMember as g, PolarOrganizationOptions as h, CheckoutOptions as i, webhooks as l, PolarOrganizationCustomerCreateParams as m, polarClient as n, checkout as o, portal as p, polar as r, PolarOptions as s, PolarEmbedCheckoutType as t, UsageOptions as u };
++export { SelectSeatProductsForMemberInput as _, CheckoutParams as a, PolarBetterAuthPlugin as b, WebhooksOptions as c, usage as d, PortalConfig as f, SelectSeatProductsForMember as g, PolarOrganizationOptions as h, CheckoutOptions as i, webhooks as l, PolarOrganizationCustomerCreateParams as m, polarClient as n, checkout as o, portal as p, polar as r, PolarOptions as s, PolarEmbedCheckoutType as t, UsageOptions as u };
+ //# sourceMappingURL=client-DC8W6Slx.d.cts.map
+\ No newline at end of file
+diff --git a/dist/index.d.cts b/dist/index.d.cts
+index 0f3389176957dec77d6398dc36a3ec47abac4ca0..45dffa110eb0c4f65b251d8633a2265aebb00ad1 100644
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -1,2 +1,2 @@
+-import { _ as SelectSeatProductsForMemberInput, a as CheckoutParams, c as WebhooksOptions, d as usage, f as PortalConfig, g as SelectSeatProductsForMember, h as PolarOrganizationOptions, i as CheckoutOptions, l as webhooks, m as PolarOrganizationCustomerCreateParams, n as polarClient, o as checkout, p as portal, r as polar, s as PolarOptions, u as UsageOptions } from "./client-DC8W6Slx.cjs";
+-export { CheckoutOptions, CheckoutParams, type PolarOptions, type PolarOrganizationCustomerCreateParams, type PolarOrganizationOptions, PortalConfig, type SelectSeatProductsForMember, type SelectSeatProductsForMemberInput, UsageOptions, WebhooksOptions, checkout, polar, polarClient, portal, usage, webhooks };
+\ No newline at end of file
++import { _ as SelectSeatProductsForMemberInput, a as CheckoutParams, b as PolarBetterAuthPlugin, c as WebhooksOptions, d as usage, f as PortalConfig, g as SelectSeatProductsForMember, h as PolarOrganizationOptions, i as CheckoutOptions, l as webhooks, m as PolarOrganizationCustomerCreateParams, n as polarClient, o as checkout, p as portal, r as polar, s as PolarOptions, u as UsageOptions } from "./client-DC8W6Slx.cjs";
++export { CheckoutOptions, CheckoutParams, type PolarBetterAuthPlugin, type PolarOptions, type PolarOrganizationCustomerCreateParams, type PolarOrganizationOptions, PortalConfig, type SelectSeatProductsForMember, type SelectSeatProductsForMemberInput, UsageOptions, WebhooksOptions, checkout, polar, polarClient, portal, usage, webhooks };
+\ No newline at end of file
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 9da656a78288618929831ee70771b567fc81ba26..445adedf45a1fcc4a80719de34f33372a136fced 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1,2 +1,2 @@
+-import { _ as SelectSeatProductsForMemberInput, a as CheckoutParams, c as WebhooksOptions, d as usage, f as PortalConfig, g as SelectSeatProductsForMember, h as PolarOrganizationOptions, i as CheckoutOptions, l as webhooks, m as PolarOrganizationCustomerCreateParams, n as polarClient, o as checkout, p as portal, r as polar, s as PolarOptions, u as UsageOptions } from "./client-8obFJIz8.js";
+-export { CheckoutOptions, CheckoutParams, type PolarOptions, type PolarOrganizationCustomerCreateParams, type PolarOrganizationOptions, PortalConfig, type SelectSeatProductsForMember, type SelectSeatProductsForMemberInput, UsageOptions, WebhooksOptions, checkout, polar, polarClient, portal, usage, webhooks };
+\ No newline at end of file
++import { _ as SelectSeatProductsForMemberInput, a as CheckoutParams, b as PolarBetterAuthPlugin, c as WebhooksOptions, d as usage, f as PortalConfig, g as SelectSeatProductsForMember, h as PolarOrganizationOptions, i as CheckoutOptions, l as webhooks, m as PolarOrganizationCustomerCreateParams, n as polarClient, o as checkout, p as portal, r as polar, s as PolarOptions, u as UsageOptions } from "./client-8obFJIz8.js";
++export { CheckoutOptions, CheckoutParams, type PolarBetterAuthPlugin, type PolarOptions, type PolarOrganizationCustomerCreateParams, type PolarOrganizationOptions, PortalConfig, type SelectSeatProductsForMember, type SelectSeatProductsForMemberInput, UsageOptions, WebhooksOptions, checkout, polar, polarClient, portal, usage, webhooks };
+\ No newline at end of file

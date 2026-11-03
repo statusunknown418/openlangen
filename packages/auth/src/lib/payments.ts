@@ -1,5 +1,7 @@
-import { Polar } from "@polar-sh/sdk";
+import { createPolarCore, type PolarCore } from "@polar-sh/sdk/2026-10";
 
-export function createPolarClient(config: { POLAR_ACCESS_TOKEN: string }) {
-  return new Polar({ accessToken: config.POLAR_ACCESS_TOKEN, server: "sandbox" });
-}
+export const createPolarClient = (config: { POLAR_ACCESS_TOKEN: string }): PolarCore =>
+	createPolarCore({
+		accessToken: config.POLAR_ACCESS_TOKEN,
+		environment: "sandbox",
+	});

@@ -1,62 +1,41 @@
-import { Button } from "@openlangen/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@openlangen/ui/components/dropdown-menu";
-import { Skeleton } from "@openlangen/ui/components/skeleton";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { authClient } from "@/lib/auth-client";
 
 export default function UserMenu() {
-  const navigate = useNavigate();
-  const { data: session, isPending } = authClient.useSession();
+	const navigate = useNavigate();
+	const { data: session, isPending } = authClient.useSession();
 
-  if (isPending) {
-    return <Skeleton className="h-9 w-24" />;
-  }
+	function handleSignOut() {
+		return authClient.signOut({
+			fetchOptions: {
+				onSuccess: () => navigate({ to: "/" }),
+			},
+		});
+	}
 
-  if (!session) {
-    return (
-      <Link to="/login">
-        <Button variant="outline">Sign In</Button>
-      </Link>
-    );
-  }
+	if (isPending) {
+		return <span className="text-muted-foreground text-sm">Loading account...</span>;
+	}
 
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" />}>
-        {session.user.name}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="bg-card">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>My Account</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem>{session.user.email}</DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => {
-              authClient.signOut({
-                fetchOptions: {
-                  onSuccess: () => {
-                    navigate({
-                      to: "/",
-                    });
-                  },
-                },
-              });
-            }}
-          >
-            Sign Out
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+	if (!session) {
+		return (
+			<Link className="button button-outline" to="/login">
+				Sign In
+			</Link>
+		);
+	}
+
+	return (
+		<details className="relative">
+			<summary className="button button-outline cursor-pointer list-none">{session.user.name}</summary>
+			<div className="absolute top-full right-0 z-10 mt-2 min-w-56 rounded-md border bg-card p-3">
+				<p className="font-medium text-sm">My Account</p>
+				<p className="mt-1 break-all text-muted-foreground text-sm">{session.user.email}</p>
+				<button className="mt-3 text-button text-destructive text-sm" onClick={handleSignOut} type="button">
+					Sign Out
+				</button>
+			</div>
+		</details>
+	);
 }

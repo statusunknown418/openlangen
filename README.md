@@ -7,7 +7,7 @@ This project was created with [Better-T-Stack](https://github.com/AmanVarshney01
 - **TypeScript** - For type safety and improved developer experience
 - **TanStack Start** - SSR framework with TanStack Router
 - **TailwindCSS** - Utility-first CSS for rapid UI development
-- **Shared UI package** - shadcn/ui primitives live in `packages/ui`
+- **App-local UI** - Native HTML controls and application-owned styles
 - **oRPC** - End-to-end type-safe APIs with OpenAPI integration
 - **Drizzle** - TypeScript-first ORM
 - **PostgreSQL** - Database engine
@@ -47,29 +47,11 @@ Open [http://localhost:3001](http://localhost:3001) in your browser to see the f
 
 ## UI Customization
 
-React web apps in this stack share shadcn/ui primitives through `packages/ui`.
+The web app owns its UI and uses native HTML controls.
 
-- Change design tokens and global styles in `packages/ui/src/styles/globals.css`
-- Update shared primitives in `packages/ui/src/components/*`
-- Adjust shadcn aliases or style config in `packages/ui/components.json` and `apps/web/components.json`
-
-### Add more shared components
-
-Run this from the project root to add more primitives to the shared UI package:
-
-```bash
-npx shadcn@latest add accordion dialog popover sheet table -c packages/ui
-```
-
-Import shared components like this:
-
-```tsx
-import { Button } from "@openlangen/ui/components/button";
-```
-
-### Add app-specific blocks
-
-If you want to add app-specific blocks instead of shared primitives, run the shadcn CLI from `apps/web`.
+- Change design tokens and control styles in `apps/web/src/index.css`.
+- Update application components in `apps/web/src/components/`.
+- The shadcn CLI configuration in `apps/web/components.json` targets app-local styles, components, and utilities.
 
 ## Environment Configuration
 
@@ -86,14 +68,14 @@ Run standalone Node/Bun tools that use Varlock from the owning app directory so 
 ### Alchemy
 
 - Target: Axiom observability
-- Configure provider accounts: `cd packages/infra && bunx alchemy profile edit`
+- Configure provider accounts: `cd packages/infra && bunx alchemy profile edit --add Axiom`
 - Dev: bun run dev
 - Deploy: bun run deploy:infra
 - Destroy: bun run destroy
 
-`alchemy profile edit` stores the selected Axiom, Cloudflare, Neon, PlanetScale, and/or Prisma provider profiles under `~/.alchemy`; no provider-specific setup command is required by this scaffold.
+`alchemy profile edit` stores the Axiom credentials in the `default` profile under `~/.alchemy`. Use an Axiom personal access token plus org ID (or an API token allowed to create datasets and API tokens). If `CI=true` is set, Alchemy ignores profiles and reads `AXIOM_TOKEN`/`AXIOM_API_KEY` from the environment instead.
 
-Deploys are staged and default to a personal `dev_<username>` stage. For production, run the deploy with an explicit stage from `packages/infra`:
+Stages are personal by default: `alchemy dev` uses `dev_<username>`, while `alchemy deploy`/`destroy` use `live_<username>`. Neither touches `preview` or `production`; those require an explicit `--stage`. For production, run the deploy from `packages/infra`:
 
 ```bash
 cd packages/infra && bunx alchemy deploy --stage production
@@ -123,6 +105,10 @@ For more details, see the guide on [Deploying to Vercel](https://www.better-t-st
 - Initialize hooks: `bun run prepare`
 - Run checks: `bun run check`
 
+Zed uses `.zed/settings.json` to run Biome formatting and code actions on save for JavaScript, TypeScript, and TSX. Install the [Biome extension](https://zed.dev/docs/languages/biome) and run `bun install` first.
+
+If save formatting stops, run `bunx biome rage` from the repository root and check that the configuration loads without errors. An invalid lint rule can disable formatting as well as linting.
+
 ## Project Structure
 
 ```
@@ -130,7 +116,6 @@ openlangen/
 ├── apps/
 │   └── web/         # Fullstack application (React + TanStack Start)
 ├── packages/
-│   ├── ui/          # Shared shadcn/ui components and styles
 │   ├── api/         # API layer / business logic
 │   ├── auth/        # Authentication configuration & logic
 │   └── db/          # Database schema & queries

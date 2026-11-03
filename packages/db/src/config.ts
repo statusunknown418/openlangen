@@ -1,3 +1,4 @@
-export type DatabaseConfig = {
-  DATABASE_URL: string;
-};
+export interface DatabaseConfig {
+	DATABASE_DIRECT: string;
+	DATABASE_URL: string;
+}
