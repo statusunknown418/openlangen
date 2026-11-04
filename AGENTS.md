@@ -124,3 +124,18 @@ Biome will catch most mechanical issues automatically. Focus your attention on:
 ---
 
 Most formatting and common issues are automatically fixed by Biome. Run `bunx ultracite fix` before committing to ensure compliance.
+
+---
+
+# UX contract
+
+Every UI spec links to this contract.
+
+1. **Speed.** A loading state shows for at most 100 ms. Switching views or records renders in under 100 ms. First load takes about 1 s or less, depending on how much syncs first. Speed is checked by hand on the deployed app at each demo.
+2. **Live writes.** Every write shows instantly and reaches other open tabs within 1 s.
+3. **Keyboard.** Every action works from the keyboard, through the command menu and list shortcuts.
+4. **Undo.** Every destructive action can be undone.
+5. **Modules.** A new workspace shows only Plays, Unibox and Deals. Other modules stay hidden until someone switches them on.
+6. **Price first.** Anything that spends credits shows its price, with a breakdown, before it runs.
+7. **Runway.** The usage bar shows when the included credits run out at current schedules, and the daily spend after that.
+8. **Cost per result.** Each play shows its cost per positive reply and per meeting.

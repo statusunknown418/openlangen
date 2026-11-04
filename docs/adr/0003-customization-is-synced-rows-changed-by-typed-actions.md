@@ -1,0 +1,3 @@
+# Customization is synced rows changed by typed actions
+
+The Kyla doc stored each screen's settings as JSON documents that Kyla edits with JSON Patch. That costs about four agent calls per change, resends a whole document on every drag, and collides when two admins edit the same page. Instead, sidebar items, views, page blocks, record-page sections and label overrides are ordinary rows that Zero syncs, and personal changes are override rows. Every change is one typed action, written once as a Zero mutator that calls `packages/core` and shared by the UI, Kyla, MCP and plugins; pending team changes are rows tagged with their change request, and a database trigger keeps each row's history for undo.
