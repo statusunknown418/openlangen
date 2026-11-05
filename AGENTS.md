@@ -139,3 +139,19 @@ Every UI spec links to this contract.
 6. **Price first.** Anything that spends credits shows its price, with a breakdown, before it runs.
 7. **Runway.** The usage bar shows when the included credits run out at current schedules, and the daily spend after that.
 8. **Cost per result.** Each play shows its cost per positive reply and per meeting.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `statusunknown418/openlangen`, with one milestone per stage and milestone in `docs/plan.md`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.
