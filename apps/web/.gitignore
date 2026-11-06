@@ -60,4 +60,5 @@ dev-dist
 .open-next
 
 !.env.schema
+!.env.test
 /src/env.ts

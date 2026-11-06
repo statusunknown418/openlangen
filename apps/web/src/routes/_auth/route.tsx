@@ -12,9 +12,9 @@ export const Route = createFileRoute("/_auth")({
 				to: "/login",
 			});
 		}
-		const hasProSubscription = await getPayment();
+		const { billingEnabled, hasProSubscription } = await getPayment();
 
-		return { session, hasProSubscription };
+		return { session, billingEnabled, hasProSubscription };
 	},
 	loader: ({ context }) => {
 		if (!context.session) {

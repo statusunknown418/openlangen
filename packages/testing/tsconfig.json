@@ -1,0 +1,16 @@
+{
+  "extends": "@openlangen/config/tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+  "references": [
+    { "path": "../auth" },
+    { "path": "../db" },
+    { "path": "../id" }
+  ]
+}

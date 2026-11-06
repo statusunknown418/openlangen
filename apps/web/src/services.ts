@@ -8,3 +8,5 @@ attachDatabasePool(pool);
 
 export const db = createDb(pool);
 export const auth = createAuth(ENV, db);
+/** Polar loads only when POLAR_ACCESS_TOKEN is set; see createAuthOptions. */
+export const billingEnabled = Boolean(ENV.POLAR_ACCESS_TOKEN);

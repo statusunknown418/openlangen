@@ -1,0 +1,19 @@
+# Test-only Postgres for `bun run test`. Not the self-host compose file (MVP 7).
+name: openlangen-test
+
+services:
+  postgres:
+    image: postgres:18
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "54329:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      # Over TCP: during initdb the entrypoint's temporary server only listens on the socket.
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 1s
+      timeout: 5s
+      retries: 30

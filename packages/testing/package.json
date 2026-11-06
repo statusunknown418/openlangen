@@ -1,0 +1,28 @@
+{
+  "name": "@openlangen/testing",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./global-setup": "./src/global-setup.ts"
+  },
+  "scripts": {
+    "check-types": "tsc -b",
+    "test": "NODE_ENV=test varlock run -- vitest run"
+  },
+  "dependencies": {
+    "@openlangen/auth": "workspace:*",
+    "@openlangen/db": "workspace:*",
+    "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "pg": "^8.23.1",
+    "vitest": "catalog:"
+  },
+  "devDependencies": {
+    "@openlangen/config": "workspace:*",
+    "@openlangen/id": "workspace:*",
+    "@types/pg": "^8.23.1",
+    "typescript": "catalog:",
+    "varlock": "catalog:"
+  }
+}

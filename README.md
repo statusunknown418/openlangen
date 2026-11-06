@@ -31,11 +31,13 @@ This project uses PostgreSQL with Drizzle ORM.
 1. Make sure you have a PostgreSQL database set up.
 2. Update your `apps/web/.env` file with your PostgreSQL connection details.
 
-3. Apply the schema to your database:
+3. Apply the committed migrations over the direct connection (`DATABASE_DIRECT`):
 
 ```bash
-bun run db:push
+bun run db:migrate
 ```
+
+Schema changes go through migrations: edit `packages/db/src/schema/`, run `bun run db:generate`, commit the new folder in `packages/db/src/migrations/`, then `bun run db:migrate`. Don't use `db:push` on a shared database.
 
 Then, run the development server:
 
@@ -62,6 +64,8 @@ Import the generated `ENV` accessor in application code. Shared database and aut
 Bun's automatic env loading is disabled in `bunfig.toml`; the framework integration or server bootstrap loads Varlock. Node deployments must include Varlock and its dependencies alongside the app schema.
 
 Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. `env:generate` only generates TypeScript files; it does not initialize environment values in a subsequent command.
+
+Polar billing is optional (ADR 0007). The Polar plugin loads only when `POLAR_ACCESS_TOKEN` and `POLAR_SUCCESS_URL` are both set; setting only one fails startup with the missing name. Without them the dashboard hides the plan and billing buttons.
 
 ## Deployment
 
@@ -100,6 +104,22 @@ Link the Vercel project before the Alchemy deploy. Deploy from `packages/infra` 
 
 For more details, see the guide on [Deploying to Vercel](https://www.better-t-stack.dev/docs/guides/vercel).
 
+## Testing
+
+```bash
+bun run test
+```
+
+This starts the test Postgres 18 container (`packages/testing/compose.yaml`, `wal_level=logical`, port 54329) if it isn't running, then runs `turbo run test`. Each package's tests run on Vitest under Node; never use `bun test`. Docker must be running.
+
+- Config comes from varlock's `test` environment: `apps/web/.env.test` holds committed, non-secret values. No Polar, Resend, Google or Anthropic credentials are needed.
+- Each package run gets a fresh `openlangen_test_<random>` database built only from the committed migrations, dropped afterwards. The harness refuses any host other than `localhost` or `127.0.0.1`, and fails if `wal_level` isn't `logical`.
+- `@openlangen/testing` exports `getTestDb()`, `getTestAuth()`, `createSignedInUser(overrides?)` and `createTestWorkspace(headers, overrides?)`. Helpers send real `Request`s to Better Auth's handler, with a unique email and slug per call, so tests never share fixtures or truncate.
+- A package that tests against the database copies `packages/testing/.env.schema` (it imports `apps/web`'s values), sets its `test` script to `NODE_ENV=test varlock run -- vitest run`, and adds `globalSetup: ["@openlangen/testing/global-setup"]` to its `vitest.config.ts`.
+- Integration tests for `@openlangen/auth` live in `packages/testing/test/auth/`. The harness depends on the auth package, so putting them in `packages/auth` would make a dependency cycle that Turbo refuses.
+
+CI (`.github/workflows/ci.yml`) runs `bun run check`, `bun run check-types` and the tests on every pull request and push to `main`, against a throwaway Postgres service container and with no secrets.
+
 ## Git Hooks and Formatting
 
 - Initialize hooks: `bun run prepare`
@@ -118,7 +138,9 @@ openlangen/
 ├── packages/
 │   ├── api/         # API layer / business logic
 │   ├── auth/        # Authentication configuration & logic
-│   └── db/          # Database schema & queries
+│   ├── db/          # Database schema, migrations & queries
+│   ├── id/          # Prefixed IDs: newId(model), isId(model, value)
+│   └── testing/     # Test harness (dev only) and auth integration tests
 ```
 
 ## Available Scripts
@@ -126,9 +148,10 @@ openlangen/
 - `bun run dev`: Start all applications in development mode
 - `bun run build`: Build all applications
 - `bun run check-types`: Check TypeScript types across all apps
+- `bun run test`: Start the test Postgres and run every package's tests
 - `bun run db:push`: Push schema changes to database
-- `bun run db:generate`: Generate database client/types
-- `bun run db:migrate`: Run database migrations
+- `bun run db:generate`: Generate a migration from schema changes
+- `bun run db:migrate`: Apply committed migrations (direct connection)
 - `bun run db:studio`: Open database studio UI
 - `bun run check`: Run Biome formatting and linting
 - `bun run deploy:setup`: Link this repo to a Vercel project (first-time setup)
@@ -141,4 +164,8 @@ openlangen/
 
 ## Better Auth Schema Generation
 
-After changing auth plugins or schema options, run `bun run auth:generate` from the project root. The script runs the Better Auth CLI through `varlock run` from the owning app directory, loading the auth instance from `src/services.ts`. Review the schema changes, then use your ORM's migration workflow to apply them.
+After changing auth plugins or schema options, run `bun run auth:generate` from the project root. The script runs the Better Auth CLI (`auth`, pinned to 1.7.12 like `better-auth`) through `varlock run` from the owning app directory, loading the auth instance from `src/services.ts`. Review the schema changes, then run `bun run db:generate` and commit the migration.
+
+## IDs
+
+Every ID is `<prefix>_<cuid2>` (for example `usr_…`, `org_…`, `deal_…`), made by `newId(model)` from `@openlangen/id`; `isId(model, value)` checks one. Better Auth uses it through `advanced.database.generateId`, and a model without a prefix throws. A change that adds a table, enables a Better Auth model or mints a new kind of ID adds its prefix to `ID_PREFIXES` in the same change.

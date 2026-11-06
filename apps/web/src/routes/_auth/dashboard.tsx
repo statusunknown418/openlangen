@@ -17,7 +17,7 @@ async function handleUpgrade() {
 }
 
 function RouteComponent() {
-	const { session, hasProSubscription } = Route.useRouteContext();
+	const { session, billingEnabled, hasProSubscription } = Route.useRouteContext();
 
 	const privateData = useQuery(orpc.privateData.queryOptions());
 
@@ -26,16 +26,20 @@ function RouteComponent() {
 			<h1>Dashboard</h1>
 			<p>Welcome {session?.user.name}</p>
 			<p>API: {privateData.data?.message}</p>
-			<p>Plan: {hasProSubscription ? "Pro" : "Free"}</p>
-			{hasProSubscription ? (
-				<button className="button" onClick={handlePortal} type="button">
-					Manage Subscription
-				</button>
-			) : (
-				<button className="button" onClick={handleUpgrade} type="button">
-					Upgrade to Pro
-				</button>
-			)}
+			{billingEnabled ? (
+				<>
+					<p>Plan: {hasProSubscription ? "Pro" : "Free"}</p>
+					{hasProSubscription ? (
+						<button className="button" onClick={handlePortal} type="button">
+							Manage Subscription
+						</button>
+					) : (
+						<button className="button" onClick={handleUpgrade} type="button">
+							Upgrade to Pro
+						</button>
+					)}
+				</>
+			) : null}
 		</div>
 	);
 }
