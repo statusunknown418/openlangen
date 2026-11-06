@@ -41,6 +41,10 @@ A spec is a week of work or less. A milestone's tickets are cut with `/to-ticket
 - **Also:**
   - Renaming "Deals" by hand and through Kyla, with the sidebar updating live.
   - Every model call writes a usage row at the provider's cost, shown as a credit balance.
+  - Kyla's threads are stored in Postgres and synced by Zero, so a reload or a second tab keeps them, including an answer still being written.
+  - A Kyla turn that outgrows its time budget continues on the worker, shown as a live job card. The worker picks model keys the same way as the chat route (ADR 0011).
+  - Passwordless sign-up and sign-in through Better Auth: a one-time code sent by email, after typing an email address or (once picked) a username; Google; or a passkey added after the first sign-in. Resend sends the codes. Google sign-in asks only for the basic profile; Gmail and Calendar access wait until a mailbox connects (ADR 0009). Details: `docs/research/better-auth-plugins.md`.
+  - The auth package also switches on the free plugins that help win bigger clients: enterprise SSO (SAML and OIDC per workspace, with domain checks), SCIM, and custom roles. Their setup screens come later (see Open items).
 - **Setup.** Apply each PlanetScale change only with Alvaro's explicit approval at that moment.
   - **PlanetScale** (`dev__openlangen`, Postgres 18.6, a single PS-5 node):
     - `max_connections` 70, which restarts the node;
@@ -52,6 +56,7 @@ A spec is a week of work or less. A milestone's tickets are cut with `/to-ticket
     - Settings: `ZERO_ENABLE_CRUD_MUTATIONS=false`, `ZERO_UPSTREAM_MAX_CONNS=1`, `ZERO_CVR_MAX_CONNS=10`, `ZERO_INITIAL_SYNC_TABLE_COPY_WORKERS=2`.
     - That totals 40 of 70 connections. Zero's docs ask for at least 100; 70 works only with these lowered settings.
   - **Hatchet Cloud** (no card yet) and our worker on Fly. Payloads carry IDs only.
+  - **Deploys:** both Fly apps, zero-cache and the worker, deploy from CI on every push to `main`, the way Vercel deploys the web app.
   - **Not yet:** Zero's high-availability steps (the failover flag and the slot script) wait for Beta's replicas. Don't set `max_slot_wal_keep_size`.
 - **Exit tests:**
   1. Every entry point writes the same audit row, and a second tab shows the move within 1 s.
@@ -62,7 +67,10 @@ A spec is a week of work or less. A milestone's tickets are cut with `/to-ticket
   6. The `jobs` role is refused on `session`, and Zero's publication contains no Better Auth table.
   7. PS-5 has no out-of-memory kills during the tests.
   8. The POC records whether Zero created its event triggers. Without them, each schema change resets Zero's copy, which Zero's docs call acceptable under 10 GB. Add Zero's manual schema hooks only if resets start to hurt.
+  9. A Kyla turn past its time budget finishes on the worker, and its answer reaches every open tab.
+  10. A reload or a second tab shows Kyla's thread, including an answer still being written.
 - **PlanetScale doesn't document two things, so the POC tests them:** whether a role created in SQL can log in through PgBouncer, and whether `CONNECTION LIMIT` works on that role.
+- **Measured on the deployed POC, for the MVP's decisions:** Kyla's first word (p50 and p95); how long Kyla's turns run and how often the budget hands one to the worker; Hatchet's dispatch from Vercel to the Fly worker; and how fast another tab shows a write through Zero. Settings such as the turn budget start as guesses and are set from these numbers.
 - **Not in the POC:** mailboxes, sending, billing, plugins.
 
 ## MVP milestones
@@ -203,7 +211,8 @@ Moved out of the MVP:
 ### Infrastructure and security
 - **Stack:**
   - TanStack Start on Vercel (Hobby now, Pro at Beta);
-  - Better Auth with organizations, plus its MCP plugin for outside agents;
+  - Better Auth with its first-party plugins wherever one exists: organizations, email codes, usernames, passkeys, Google, SSO, SCIM, API keys, and MCP for outside agents. Custom code only fills gaps, such as signing in by username with an emailed code;
+  - Resend for auth emails;
   - oRPC, Drizzle, Zero and TanStack AI;
   - Polar for billing and Composio for integrations;
   - Axiom logs through evlog;
@@ -215,11 +224,13 @@ Moved out of the MVP:
 - **zero-cache** is self-hosted on Fly until after Launch.
 - **Background jobs:** Hatchet Cloud until Launch, with our worker on Fly (ADR 0001).
 - **Running costs:** about $16/mo now, and about $57–86/mo at Beta.
-- **One write path:** every change runs as a `packages/core` function `(tx, actor, input)` behind `can()`. That covers the UI, Kyla, MCP, the API, jobs and plugins. Zero enforces nothing by itself: permissions are checked in our queries and mutators.
+- **One write path:** every change runs as a `packages/core` function `(tx, actor, input)` behind `can()`. That covers the UI, Kyla, MCP, the API, jobs and plugins. Zero enforces nothing by itself: permissions are checked in our queries and mutators. Roles and their permissions are defined with Better Auth's organization access control, which `can()` checks.
+- **IDs:** every ID is its table's prefix plus a cuid2 from `@paralleldrive/cuid2`: `usr_…`, `acc_…`, `org_…` and so on. One helper makes them for Better Auth's tables and ours, in the browser too, because Zero mutators get new IDs from the client.
 - **Data protection:**
   - Zero's publication holds no Better Auth tables, and jobs use a role that can't read them.
   - Hatchet payloads carry IDs only.
   - Mailbox tokens are encrypted with AES-256-GCM and decrypted only where sends happen.
+  - Own model keys are encrypted with AES-256-GCM in Postgres, and only the web app and the worker hold the key that opens them (ADR 0011).
 
 ### Services, boundaries and languages
 - **Design partners:** until the MVP is done, design partners only, at a discount in exchange for a weekly call.
@@ -231,7 +242,8 @@ Moved out of the MVP:
 ## Open items
 - **Beta-gate prices:** the price per extra linked workspace, the included credits for linked workspaces, and any trial.
 - **Composio's terms, §3:** they say the license "does not include any resale or commercial use of the platform". Ask Composio before Beta.
-- **Tested in the POC:** whether Zero gets event triggers on PlanetScale; whether a role created in SQL works through PgBouncer; and `CONNECTION LIMIT` on that role.
+- **SSO and SCIM setup screens:** which milestone builds them. The plugins are free; Better Auth sells only these screens.
+- **Tested in the POC:** whether Zero gets event triggers on PlanetScale; whether a role created in SQL works through PgBouncer; `CONNECTION LIMIT` on that role; and whether Claude Desktop speaks the 2026-07-28 MCP protocol that Better Auth's recommended MCP setup expects.
 
 ## Next steps: four phases
 
@@ -240,7 +252,7 @@ Start each phase in a fresh chat that first reads this file, `GLOSSARY.md` and `
 1. **POC.**
    - Alvaro runs `/setup-matt-pocock-skills` with its defaults: the GitHub tracker, the default triage labels and one glossary at the root.
    - Create the `POC` milestone, then run `/to-spec` for the POC and `/to-tickets` for its tickets.
-   - The first ticket applies the PlanetScale settings, with approval for each change.
+   - The first tickets apply the PlanetScale settings, with approval for each change, and switch every ID to the prefixed format (see **IDs** under Infrastructure and security) before the first app table exists.
 2. **MVP.** Create milestones `MVP 1 · Records` through `MVP 7 · Self-host`, with descriptions from this file, and write their specs. Cut tickets for MVP 1 only.
 3. **Beta.** Create milestones `Beta 1 · Production` through `Beta 8 · Self-host tooling`, and write their specs.
 4. **Launch and after.** Create `Launch 1 · Open-source readiness`, `Launch 2 · Public launch`, `Post-MVP` and `Post-launch`, and write the Launch specs.
