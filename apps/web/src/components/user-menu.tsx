@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { authClient } from "@/lib/auth-client";
+import { authClient, displayName } from "@/lib/auth-client";
 
 export default function UserMenu() {
 	const navigate = useNavigate();
@@ -9,7 +9,7 @@ export default function UserMenu() {
 	function handleSignOut() {
 		return authClient.signOut({
 			fetchOptions: {
-				onSuccess: () => navigate({ to: "/" }),
+				onSuccess: () => navigate({ to: "/sign-in" }),
 			},
 		});
 	}
@@ -20,20 +20,22 @@ export default function UserMenu() {
 
 	if (!session) {
 		return (
-			<Link className="button button-outline" to="/login">
-				Sign In
+			<Link className="button button-outline" to="/sign-in">
+				Sign in
 			</Link>
 		);
 	}
 
 	return (
 		<details className="relative">
-			<summary className="button button-outline cursor-pointer list-none">{session.user.name}</summary>
-			<div className="absolute top-full right-0 z-10 mt-2 min-w-56 rounded-md border bg-card p-3">
-				<p className="font-medium text-sm">My Account</p>
-				<p className="mt-1 break-all text-muted-foreground text-sm">{session.user.email}</p>
-				<button className="mt-3 text-button text-destructive text-sm" onClick={handleSignOut} type="button">
-					Sign Out
+			<summary className="button button-outline cursor-pointer list-none">{displayName(session.user)}</summary>
+			<div className="absolute top-full right-0 z-10 mt-2 grid min-w-56 gap-3 rounded-md border bg-card p-3">
+				<p className="break-all text-muted-foreground text-sm">{session.user.email}</p>
+				<Link className="text-button text-sm" to="/account">
+					Account settings
+				</Link>
+				<button className="text-left text-button text-destructive text-sm" onClick={handleSignOut} type="button">
+					Sign out
 				</button>
 			</div>
 		</details>

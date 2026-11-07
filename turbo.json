@@ -53,6 +53,7 @@
     }
   },
   "globalEnv": [
+    "AUTH_EMAIL_FROM",
     "AXIOM_API_KEY",
     "AXIOM_DATASET",
     "AXIOM_EDGE_URL",
@@ -60,9 +61,12 @@
     "BETTER_AUTH_URL",
     "CI",
     "DATABASE_URL",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
     "NODE_ENV",
     "POLAR_ACCESS_TOKEN",
     "POLAR_SUCCESS_URL",
+    "RESEND_API_KEY",
     "VERCEL",
     "VERCEL_ENV",
     "VERCEL_PROJECT_PRODUCTION_URL",

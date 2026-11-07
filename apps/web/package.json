@@ -11,6 +11,7 @@
     "serve": "vite preview"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.12",
     "@openlangen/api": "workspace:*",
     "@openlangen/auth": "workspace:*",
     "@openlangen/db": "workspace:*",

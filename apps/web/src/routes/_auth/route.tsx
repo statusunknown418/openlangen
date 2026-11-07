@@ -1,30 +1,14 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
-import { getPayment } from "@/functions/get-payment";
 import { getUser } from "@/functions/get-user";
 
 export const Route = createFileRoute("/_auth")({
-	component: AuthLayout,
+	component: Outlet,
 	beforeLoad: async () => {
 		const session = await getUser();
 		if (!session) {
-			throw redirect({
-				to: "/login",
-			});
+			throw redirect({ to: "/sign-in" });
 		}
-		const { billingEnabled, hasProSubscription } = await getPayment();
-
-		return { session, billingEnabled, hasProSubscription };
-	},
-	loader: ({ context }) => {
-		if (!context.session) {
-			throw redirect({
-				to: "/login",
-			});
-		}
+		return { session };
 	},
 });
-
-function AuthLayout() {
-	return <Outlet />;
-}

@@ -26,7 +26,13 @@ export function getTestDb(): Database {
 
 function createTestAuth() {
 	const options = createAuthOptions(
-		{ BETTER_AUTH_SECRET: requireEnv("BETTER_AUTH_SECRET"), BETTER_AUTH_URL: requireEnv("BETTER_AUTH_URL") },
+		{
+			BETTER_AUTH_SECRET: requireEnv("BETTER_AUTH_SECRET"),
+			BETTER_AUTH_URL: requireEnv("BETTER_AUTH_URL"),
+			// Fixed, non-secret values: enough to build Google's authorization URL, never to finish it.
+			GOOGLE_CLIENT_ID: "openlangen-test.apps.googleusercontent.com",
+			GOOGLE_CLIENT_SECRET: "openlangen-test-google-secret",
+		},
 		getTestDb()
 	);
 	// test-utils lives only here, so production can never expose its helpers.
@@ -41,23 +47,48 @@ export function getTestAuth() {
 	return testAuth;
 }
 
-/** Sends a POST to the auth handler the way a browser would, and throws on a non-2xx answer. */
-async function postToAuth(path: string, body: unknown, headers?: Headers): Promise<Response> {
+/** The last email code sent to `email`, captured by test-utils instead of going to Resend. */
+export async function getSentCode(email: string): Promise<string | undefined> {
+	const context = await getTestAuth().$context;
+	return context.test.getOTP?.(email.toLowerCase());
+}
+
+/** Sends a request to the auth handler the way a browser would: same origin, JSON body. */
+export function requestAuth(
+	path: string,
+	{ body, headers, method = "POST" }: { body?: unknown; headers?: Headers; method?: "GET" | "POST" } = {}
+): Promise<Response> {
 	const origin = requireEnv("BETTER_AUTH_URL");
 	const requestHeaders = new Headers(headers);
-	requestHeaders.set("content-type", "application/json");
 	requestHeaders.set("origin", origin);
-	const response = await getTestAuth().handler(
+	if (body !== undefined) {
+		requestHeaders.set("content-type", "application/json");
+	}
+	return getTestAuth().handler(
 		new Request(new URL(`/api/auth${path}`, origin), {
-			method: "POST",
+			method,
 			headers: requestHeaders,
-			body: JSON.stringify(body),
+			body: body === undefined ? undefined : JSON.stringify(body),
 		})
 	);
+}
+
+/** Like `requestAuth` for a POST, but throws on a non-2xx answer. */
+async function postToAuth(path: string, body: unknown, headers?: Headers): Promise<Response> {
+	const response = await requestAuth(path, { body, headers });
 	if (!response.ok) {
 		throw new Error(`POST /api/auth${path} answered ${response.status}: ${await response.text()}`);
 	}
 	return response;
+}
+
+/** The `cookie` header a browser would send back after `response`. */
+export function cookiesFrom(response: Response): Headers {
+	const cookie = response.headers
+		.getSetCookie()
+		.map((setCookie) => setCookie.split(";", 1)[0])
+		.join("; ");
+	return new Headers({ cookie });
 }
 
 export interface TestUser {
@@ -70,25 +101,29 @@ export interface SignedInUser {
 	/** Carries the session cookie, ready for the next request. */
 	headers: Headers;
 	user: TestUser;
+	/** The workspace sign-in created, owned by the user. */
+	workspace: TestWorkspace;
 }
 
-/** Signs up a new user through Better Auth's handler, with a unique email. */
-export async function createSignedInUser(
-	overrides: { email?: string; name?: string; password?: string } = {}
-): Promise<SignedInUser> {
-	const unique = randomUUID();
-	const response = await postToAuth("/sign-up/email", {
-		name: "Test User",
-		email: `user-${unique}@example.test`,
-		password: `password-${unique}`,
-		...overrides,
-	});
+/** Signs up a new user with a unique email through the email-code endpoints, as a browser would. */
+export async function createSignedInUser(overrides: { email?: string; name?: string } = {}): Promise<SignedInUser> {
+	const email = overrides.email ?? `user-${randomUUID()}@example.test`;
+	await postToAuth("/email-otp/send-verification-otp", { email, type: "sign-in" });
+	const otp = await getSentCode(email);
+	if (!otp) {
+		throw new Error(`No email code was captured for ${email}.`);
+	}
+	const response = await postToAuth("/sign-in/email-otp", { email, otp, name: overrides.name ?? "Test User" });
 	const { user } = (await response.json()) as { user: TestUser };
-	const cookie = response.headers
-		.getSetCookie()
-		.map((setCookie) => setCookie.split(";", 1)[0])
-		.join("; ");
-	return { user, headers: new Headers({ cookie }) };
+	const membership = await getTestDb().query.member.findFirst({
+		where: { userId: user.id },
+		with: { organization: true },
+	});
+	if (!membership?.organization) {
+		throw new Error("Sign-in created no workspace for the new user.");
+	}
+	const { id, name, slug } = membership.organization;
+	return { user, headers: cookiesFrom(response), workspace: { id, name, slug } };
 }
 
 export interface TestWorkspace {

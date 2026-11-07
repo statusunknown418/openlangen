@@ -65,7 +65,9 @@ Bun's automatic env loading is disabled in `bunfig.toml`; the framework integrat
 
 Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. `env:generate` only generates TypeScript files; it does not initialize environment values in a subsequent command.
 
-Polar billing is optional (ADR 0007). The Polar plugin loads only when `POLAR_ACCESS_TOKEN` and `POLAR_SUCCESS_URL` are both set; setting only one fails startup with the missing name. Without them the dashboard hides the plan and billing buttons.
+Polar billing is optional (ADR 0007). The Polar plugin loads only when `POLAR_ACCESS_TOKEN` and `POLAR_SUCCESS_URL` are both set; setting only one fails startup with the missing name. Without them the workspace page hides the plan and billing buttons.
+
+Sign-in is passwordless: an email code, Google, or a passkey added in account settings. `RESEND_API_KEY` and `AUTH_EMAIL_FROM` (an address on a Resend-verified domain) send the codes; `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` turn on "Continue with Google". All four are required in production (including `vite build`, which runs as production) and optional in development and test. Without Resend, `NODE_ENV=development` prints each code to the dev server console as `Email code for <email>: <code>`.
 
 ## Deployment
 
@@ -114,7 +116,7 @@ This starts the test Postgres 18 container (`packages/testing/compose.yaml`, `wa
 
 - Config comes from varlock's `test` environment: `apps/web/.env.test` holds committed, non-secret values. No Polar, Resend, Google or Anthropic credentials are needed.
 - Each package run gets a fresh `openlangen_test_<random>` database built only from the committed migrations, dropped afterwards. The harness refuses any host other than `localhost` or `127.0.0.1`, and fails if `wal_level` isn't `logical`.
-- `@openlangen/testing` exports `getTestDb()`, `getTestAuth()`, `createSignedInUser(overrides?)` and `createTestWorkspace(headers, overrides?)`. Helpers send real `Request`s to Better Auth's handler, with a unique email and slug per call, so tests never share fixtures or truncate.
+- `@openlangen/testing` exports `getTestDb()`, `getTestAuth()`, `getSentCode(email)`, `requestAuth(path, init?)`, `cookiesFrom(response)`, `createSignedInUser(overrides?)` and `createTestWorkspace(headers, overrides?)`. Helpers send real `Request`s to Better Auth's handler, with a unique email and slug per call, so tests never share fixtures or truncate. `createSignedInUser` signs up through the email-code endpoints and returns `{ user, headers, workspace }`; codes come from Better Auth's test-utils capture, never from Resend.
 - A package that tests against the database copies `packages/testing/.env.schema` (it imports `apps/web`'s values), sets its `test` script to `NODE_ENV=test varlock run -- vitest run`, and adds `globalSetup: ["@openlangen/testing/global-setup"]` to its `vitest.config.ts`.
 - Integration tests for `@openlangen/auth` live in `packages/testing/test/auth/`. The harness depends on the auth package, so putting them in `packages/auth` would make a dependency cycle that Turbo refuses.
 

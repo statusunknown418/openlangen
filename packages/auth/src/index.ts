@@ -1,18 +1,86 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
+import { passkey } from "@better-auth/passkey";
 import type { Database } from "@openlangen/db";
 import * as schema from "@openlangen/db/schema/auth";
 import { type IdModel, newId } from "@openlangen/id";
 import { checkout, polar, portal, usage } from "@polar-sh/better-auth";
+// Lets the emitted declarations name the passkey plugin's WebAuthn types.
+import type {} from "@simplewebauthn/server";
+import { waitUntil } from "@vercel/functions";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { emailOTP } from "better-auth/plugins/email-otp";
 import { organization } from "better-auth/plugins/organization";
+import { username } from "better-auth/plugins/username";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
+import { type AuthEmailConfig, sendAuthEmail } from "./email";
+import { ensureFirstWorkspace } from "./first-workspace";
 import { createPolarClient } from "./lib/payments";
 
 export interface AuthConfig {
+	/** Resend is used only when both are set; otherwise codes go nowhere (or to the dev console). */
+	AUTH_EMAIL_FROM?: string;
 	BETTER_AUTH_SECRET: string;
 	BETTER_AUTH_URL: string;
+	/** Google sign-in is mounted only when both are set. */
+	GOOGLE_CLIENT_ID?: string;
+	GOOGLE_CLIENT_SECRET?: string;
 	POLAR_ACCESS_TOKEN?: string;
 	POLAR_SUCCESS_URL?: string;
+	RESEND_API_KEY?: string;
+}
+
+/** Every password path answers 404, so none is left to attack. */
+const PASSWORD_PATHS = [
+	"/sign-in/email",
+	"/sign-up/email",
+	"/sign-in/username",
+	"/change-password",
+	"/verify-password",
+	"/request-password-reset",
+	"/reset-password",
+	"/email-otp/request-password-reset",
+	"/email-otp/reset-password",
+	"/forget-password/email-otp",
+];
+
+const SEND_CODE_PATH = "/email-otp/send-verification-otp";
+const SIGN_IN_WITH_CODE_PATH = "/sign-in/email-otp";
+
+/**
+ * Lets the email-code endpoints take a username in their `email` field. An unknown username
+ * gets exactly the answer an unknown email or a wrong code gets, and no answer carries the email.
+ */
+const resolveUsername = createAuthMiddleware(async (ctx) => {
+	if (ctx.path !== SEND_CODE_PATH && ctx.path !== SIGN_IN_WITH_CODE_PATH) {
+		return;
+	}
+	const identifier: unknown = ctx.body?.email;
+	if (typeof identifier !== "string" || identifier.trim() === "" || identifier.includes("@")) {
+		return;
+	}
+	const user = await ctx.context.adapter.findOne<{ email: string }>({
+		model: "user",
+		where: [{ field: "username", value: identifier.trim().toLowerCase() }],
+	});
+	if (user) {
+		return { context: { body: { ...ctx.body, email: user.email } } };
+	}
+	if (ctx.path === SEND_CODE_PATH) {
+		return ctx.json({ success: true });
+	}
+	throw new APIError("BAD_REQUEST", { message: "Invalid OTP", code: "INVALID_OTP" });
+});
+
+function emailConfigOf({ RESEND_API_KEY, AUTH_EMAIL_FROM }: AuthConfig): AuthEmailConfig | undefined {
+	return RESEND_API_KEY && AUTH_EMAIL_FROM ? { RESEND_API_KEY, AUTH_EMAIL_FROM } : undefined;
+}
+
+function socialProvidersOf({ GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET }: AuthConfig) {
+	// Default scopes only (openid email profile); Gmail and Calendar wait for a mailbox to connect (ADR 0009).
+	return GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
+		? { google: { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET } }
+		: {};
 }
 
 /**
@@ -23,16 +91,19 @@ function billingPlugins({ POLAR_ACCESS_TOKEN, POLAR_SUCCESS_URL }: AuthConfig) {
 	if (!(POLAR_ACCESS_TOKEN || POLAR_SUCCESS_URL)) {
 		return [] as const;
 	}
+
 	if (!POLAR_ACCESS_TOKEN) {
 		throw new Error(
 			"POLAR_SUCCESS_URL is set but POLAR_ACCESS_TOKEN is missing. Set both to enable billing, or neither."
 		);
 	}
+
 	if (!POLAR_SUCCESS_URL) {
 		throw new Error(
 			"POLAR_ACCESS_TOKEN is set but POLAR_SUCCESS_URL is missing. Set both to enable billing, or neither."
 		);
 	}
+
 	return [
 		polar({
 			client: createPolarClient({ POLAR_ACCESS_TOKEN }),
@@ -51,19 +122,24 @@ function billingPlugins({ POLAR_ACCESS_TOKEN, POLAR_SUCCESS_URL }: AuthConfig) {
 }
 
 export function createAuthOptions(env: AuthConfig, database: Database) {
+	const emailConfig = emailConfigOf(env);
+	const appUrl = new URL(env.BETTER_AUTH_URL);
 	return {
 		advanced: {
 			database: {
 				// Every Better Auth row gets `<prefix>_<cuid2>`; a model with no prefix throws.
 				generateId: ({ model }) => newId(model as IdModel),
 			},
+			// Sends return before the email goes out, so a known address takes no longer than an unknown one.
+			backgroundTasks: { handler: waitUntil },
 		},
 		database: drizzleAdapter(database, {
 			provider: "pg",
 			schema,
 		}),
 		trustedOrigins: [env.BETTER_AUTH_URL],
-		emailAndPassword: { enabled: true },
+		emailAndPassword: { enabled: false },
+		disabledPaths: PASSWORD_PATHS,
 		secret: env.BETTER_AUTH_SECRET,
 		baseURL: env.BETTER_AUTH_URL,
 		session: {
@@ -72,7 +148,52 @@ export function createAuthOptions(env: AuthConfig, database: Database) {
 				maxAge: 60 * 60 * 24 * 1, // 1 day
 			},
 		},
-		plugins: [...billingPlugins(env), organization(), tanstackStartCookies()],
+		// In-memory limits don't hold across serverless instances.
+		rateLimit: {
+			storage: "database",
+			customRules: { "/is-username-available": { window: 60, max: 10 } },
+		},
+		socialProviders: socialProvidersOf(env),
+		hooks: { before: resolveUsername },
+		databaseHooks: {
+			session: {
+				create: {
+					// Every sign-in, whatever the method: a user with no workspace gets one, and it becomes the active one.
+					before: async (session, ctx) => {
+						// Only sessions created outside an endpoint (none in the app today) have no context.
+						if (!ctx) {
+							return;
+						}
+						const activeOrganizationId = await ensureFirstWorkspace(session.userId, ctx);
+						return { data: { ...session, activeOrganizationId } };
+					},
+				},
+			},
+		},
+		plugins: [
+			...billingPlugins(env),
+			organization(),
+			emailOTP({
+				async sendVerificationOTP({ email, otp, type }) {
+					// Email verification and password reset don't exist, so only sign-in codes go out.
+					if (type !== "sign-in") {
+						return;
+					}
+					await sendAuthEmail(emailConfig, {
+						to: email,
+						subject: `Your openlangen code: ${otp}`,
+						text: `Your openlangen code is ${otp}. It expires in 5 minutes.`,
+						html: `<p>Your openlangen code is <strong>${otp}</strong>.</p><p>It expires in 5 minutes.</p>`,
+						devLine: `Email code for ${email}: ${otp}`,
+					});
+				},
+			}),
+			username(),
+			// Always explicit: the plugin's defaults fall back to "localhost" or the request's Origin.
+			// Each Vercel preview has its own BETTER_AUTH_URL, so its passkeys work nowhere else.
+			passkey({ rpID: appUrl.hostname, rpName: "openlangen", origin: appUrl.origin }),
+			tanstackStartCookies(),
+		],
 	} satisfies BetterAuthOptions;
 }
 

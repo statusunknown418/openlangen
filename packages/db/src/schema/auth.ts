@@ -1,5 +1,5 @@
 import { defineRelationsPart } from "drizzle-orm";
-import { boolean, index, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
 	id: text("id").primaryKey(),
@@ -12,6 +12,8 @@ export const user = pgTable("user", {
 		.defaultNow()
 		.$onUpdate(() => /* @__PURE__ */ new Date())
 		.notNull(),
+	username: text("username").unique(),
+	displayUsername: text("display_username"),
 });
 
 export const session = pgTable(
@@ -125,8 +127,45 @@ export const invitation = pgTable(
 	]
 );
 
+export const passkey = pgTable(
+	"passkey",
+	{
+		id: text("id").primaryKey(),
+		name: text("name"),
+		publicKey: text("public_key").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		credentialID: text("credential_id").notNull(),
+		counter: integer("counter").notNull(),
+		deviceType: text("device_type").notNull(),
+		backedUp: boolean("backed_up").notNull(),
+		transports: text("transports"),
+		createdAt: timestamp("created_at"),
+		aaguid: text("aaguid"),
+	},
+	(table) => [index("passkey_userId_idx").on(table.userId), index("passkey_credentialID_idx").on(table.credentialID)]
+);
+
+export const rateLimit = pgTable("rate_limit", {
+	id: text("id").primaryKey(),
+	key: text("key").notNull().unique(),
+	count: integer("count").notNull(),
+	lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-	{ user, session, account, verification, organization, member, invitation },
+	{
+		user,
+		session,
+		account,
+		verification,
+		organization,
+		member,
+		invitation,
+		passkey,
+		rateLimit,
+	},
 	(r) => ({
 		user: {
 			sessions: r.many.session({
@@ -144,6 +183,10 @@ export const authRelations = defineRelationsPart(
 			invitations: r.many.invitation({
 				from: r.user.id,
 				to: r.invitation.inviterId,
+			}),
+			passkeys: r.many.passkey({
+				from: r.user.id,
+				to: r.passkey.userId,
 			}),
 		},
 		session: {
@@ -185,6 +228,12 @@ export const authRelations = defineRelationsPart(
 			}),
 			user: r.one.user({
 				from: r.invitation.inviterId,
+				to: r.user.id,
+			}),
+		},
+		passkey: {
+			user: r.one.user({
+				from: r.passkey.userId,
 				to: r.user.id,
 			}),
 		},
