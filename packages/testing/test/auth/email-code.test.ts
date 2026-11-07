@@ -35,7 +35,7 @@ it("signs up a new email with the code it was sent, creating an owned workspace"
 
 	const stored = await rowsFor(email);
 	expect(isId("user", stored?.id ?? "")).toBe(true);
-	expect(stored).toMatchObject({ email, emailVerified: true, username: null });
+	expect(stored).toMatchObject({ email, emailVerified: true });
 	expect(stored?.members).toHaveLength(1);
 	const [member] = stored?.members ?? [];
 	expect(isId("member", member?.id ?? "")).toBe(true);

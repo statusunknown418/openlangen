@@ -43,7 +43,7 @@ A spec is a week of work or less. A milestone's tickets are cut with `/to-ticket
   - Every model call writes a usage row at the provider's cost, shown as a credit balance.
   - Kyla's threads are stored in Postgres and synced by Zero, so a reload or a second tab keeps them, including an answer still being written.
   - A Kyla turn that outgrows its time budget continues on the worker, shown as a live job card. The worker picks model keys the same way as the chat route (ADR 0011).
-  - Passwordless sign-up and sign-in through Better Auth: a one-time code sent by email, after typing an email address or (once picked) a username; Google; or a passkey added after the first sign-in. Resend sends the codes. Google sign-in asks only for the basic profile; Gmail and Calendar access wait until a mailbox connects (ADR 0009). Details: `docs/research/better-auth-plugins.md`.
+  - Passwordless sign-up and sign-in through Better Auth: a one-time code sent by email, after typing an email address or a username (prefilled at sign-up as `<email name>#<4 digits>`, changeable in account settings); Google; or a passkey added after the first sign-in. Resend sends the codes. Google sign-in asks only for the basic profile; Gmail and Calendar access wait until a mailbox connects (ADR 0009). Details: `docs/research/better-auth-plugins.md`.
   - The auth package also switches on the free plugins that help win bigger clients: enterprise SSO (SAML and OIDC per workspace, with domain checks), SCIM, and custom roles. Their setup screens come later (see Open items).
 - **Setup.** Apply each PlanetScale change only with Alvaro's explicit approval at that moment.
   - **PlanetScale** (`dev__openlangen`, Postgres 18.6, a single PS-5 node):

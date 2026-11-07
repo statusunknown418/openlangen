@@ -33,7 +33,7 @@ function usernameError(error: { code?: string; status: number }): string {
 		case "USERNAME_TOO_SHORT":
 		case "USERNAME_TOO_LONG":
 		case "INVALID_USERNAME":
-			return "Use 3 to 30 letters, numbers, underscores or dots.";
+			return "Use 3 to 30 letters, numbers, underscores, dots or #.";
 		default:
 			return "The username wasn't saved. Try again.";
 	}
@@ -77,7 +77,7 @@ function UsernameSection({ initial, current }: { current: string | null; initial
 			<h2 className="font-medium text-lg" id="username-heading">
 				Username
 			</h2>
-			<p className="text-muted-foreground text-sm">Optional. Once set, it also works for sign-in.</p>
+			<p className="text-muted-foreground text-sm">Works in place of your email when you sign in.</p>
 			<form className="grid gap-3" onSubmit={handleSubmit}>
 				<div className="grid gap-2">
 					<label htmlFor="username">Username</label>
