@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "hatchet": {
-      "args": ["mcp", "serve"],
-      "command": "hatchet"
-    }
-  }
-}

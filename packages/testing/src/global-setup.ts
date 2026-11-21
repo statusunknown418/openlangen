@@ -29,12 +29,17 @@ async function withClient<T>(url: string, run: (client: Client) => Promise<T>): 
  * creates and drops databases.
  */
 export async function createTestDatabase(serverUrl: string) {
-	const { hostname } = new URL(serverUrl);
-	const isLocal = hostname === "localhost" || hostname === "127.0.0.1";
-	if (!isLocal) {
-		throw new Error(
-			`Refusing to run tests against database host "${hostname}". Tests create and drop databases, so DATABASE_URL must point at localhost or 127.0.0.1.`
-		);
+	const url = new URL(serverUrl);
+	if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
+		throw new Error("The test DATABASE_URL must use postgres:// or postgresql://.");
+	}
+	// node-postgres accepts host overrides in the query string.
+	for (const hostname of [url.hostname, ...url.searchParams.getAll("host")]) {
+		if (hostname !== "localhost" && hostname !== "127.0.0.1") {
+			throw new Error(
+				`Refusing to run tests against database host "${hostname}". Tests create and drop databases, so DATABASE_URL must point at localhost or 127.0.0.1.`
+			);
+		}
 	}
 
 	const name = `openlangen_test_${randomBytes(6).toString("hex")}`;
@@ -49,7 +54,6 @@ export async function createTestDatabase(serverUrl: string) {
 		await client.query(`CREATE DATABASE "${name}"`);
 	});
 
-	const url = new URL(serverUrl);
 	url.pathname = `/${name}`;
 	const drop = async () => {
 		await withClient(serverUrl, (client) => client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`));

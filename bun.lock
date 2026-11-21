@@ -158,6 +158,7 @@
       "devDependencies": {
         "@openlangen/config": "workspace:*",
         "typescript": "catalog:",
+        "varlock": "catalog:",
         "vitest": "catalog:",
       },
     },
