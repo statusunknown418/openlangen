@@ -92,5 +92,16 @@
     "parser": {
       "tailwindDirectives": true
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "apps/web/src/components/ui/*.ts",
+        "apps/web/src/components/ui/*.tsx"
+      ],
+      "linter": {
+        "enabled": false
+      }
+    }
+  ]
 }
