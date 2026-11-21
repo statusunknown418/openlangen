@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -b",
     "check-types": "tsc -b",
-    "test": "vitest run"
+    "test": "NODE_ENV=test varlock run --path ../testing/ -- vitest run"
   },
   "dependencies": {
     "@paralleldrive/cuid2": "catalog:"
@@ -15,6 +15,7 @@
   "devDependencies": {
     "@openlangen/config": "workspace:*",
     "typescript": "catalog:",
+    "varlock": "catalog:",
     "vitest": "catalog:"
   }
 }
