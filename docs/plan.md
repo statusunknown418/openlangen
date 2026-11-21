@@ -56,7 +56,7 @@ A spec is a week of work or less. A milestone's tickets are cut with `/to-ticket
     - Settings: `ZERO_ENABLE_CRUD_MUTATIONS=false`, `ZERO_UPSTREAM_MAX_CONNS=1`, `ZERO_CVR_MAX_CONNS=10`, `ZERO_INITIAL_SYNC_TABLE_COPY_WORKERS=2`.
     - That totals 40 of 70 connections. Zero's docs ask for at least 100; 70 works only with these lowered settings.
   - **Hatchet Cloud** (no card yet) and our worker on Fly. Payloads carry IDs only.
-  - **Deploys:** both Fly apps, zero-cache and the worker, deploy from CI on every push to `main`, the way Vercel deploys the web app.
+  - **Deploys:** on every push to `main`, [Alchemy deploys Kyla's worker](https://github.com/statusunknown418/openlangen/issues/9) after tests pass. A separate job uses [Fly's CLI to deploy zero-cache](https://github.com/statusunknown418/openlangen/issues/7): Zero allows 10 minutes for its first sync before health checks start, but our Alchemy version waits at most 5 minutes for a passing check. Vercel still deploys the web app. See the [deployment research](research/alchemy-on-fly.md).
   - **Not yet:** Zero's high-availability steps (the failover flag and the slot script) wait for Beta's replicas. Don't set `max_slot_wal_keep_size`.
 - **Exit tests:**
   1. Every entry point writes the same audit row, and a second tab shows the move within 1 s.
@@ -133,6 +133,7 @@ Moved out of the MVP:
   - embedding search, if Kyla's answers fall short;
   - Kyla auto-replies;
   - Code Mode batching.
+- **Post-MVP hosting decision (not a feature):** compare the cost and upkeep of running zero-cache on Fly with [Cloud Zero](https://zero.rocicorp.dev/docs/cloud-zero), Rocicorp's managed service. Use the POC measurements: can a second tab still show a write within 1 second? Stay on Fly unless switching is worthwhile. This decision affects hosted openlangen only, not Kyla's worker or the self-hosted Docker Compose setup.
 - **Post-launch:**
   - the invoicing review;
   - a plugin directory, and third-party plugins in a sandbox;
@@ -221,7 +222,7 @@ Moved out of the MVP:
   - A single PS-5 node ($5/mo) until Beta, then a primary plus 2 replicas ($15/mo).
   - Accepted trade-offs: about a minute of downtime during maintenance, and a full Zero re-sync after a resize.
   - Never change PlanetScale settings without Alvaro's explicit approval.
-- **zero-cache** is self-hosted on Fly until after Launch.
+- **Hosted sync:** run zero-cache as its own Fly app through the MVP. Keep its deploy separate from the worker so changing who runs sync doesn't require redeploying Kyla.
 - **Background jobs:** Hatchet Cloud until Launch, with our worker on Fly (ADR 0001).
 - **Running costs:** about $16/mo now, and about $57–86/mo at Beta.
 - **One write path:** every change runs as a `packages/core` function `(tx, actor, input)` behind `can()`. That covers the UI, Kyla, MCP, the API, jobs and plugins. Zero enforces nothing by itself: permissions are checked in our queries and mutators. Roles and their permissions are defined with Better Auth's organization access control, which `can()` checks.
