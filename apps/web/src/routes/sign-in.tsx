@@ -1,5 +1,5 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, type SubmitEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { getUser } from "@/functions/get-user";
 import { authClient } from "@/lib/auth-client";
@@ -46,7 +46,7 @@ function SignInScreen() {
 	const [notice, setNotice] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
 
-	async function sendCode(to: string): Promise<boolean> {
+	const sendCode = useCallback(async (to: string): Promise<boolean> => {
 		setPending(true);
 		setError(null);
 		setNotice(null);
@@ -57,39 +57,49 @@ function SignInScreen() {
 			return false;
 		}
 		return true;
-	}
+	}, []);
 
-	async function handleIdentifier(event: SubmitEvent<HTMLFormElement>) {
-		event.preventDefault();
-		const to = identifier.trim();
-		if (await sendCode(to)) {
-			setSentTo(to);
-		}
-	}
+	const handleIdentifierChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+		setIdentifier(event.currentTarget.value);
+	}, []);
 
-	async function handleResend() {
+	const handleIdentifier = useCallback(
+		async (event: SubmitEvent<HTMLFormElement>) => {
+			event.preventDefault();
+			const to = identifier.trim();
+			if (await sendCode(to)) {
+				setSentTo(to);
+			}
+		},
+		[identifier, sendCode]
+	);
+
+	const handleResend = useCallback(async () => {
 		if (sentTo && (await sendCode(sentTo))) {
 			setNotice("We sent a new code.");
 		}
-	}
+	}, [sentTo, sendCode]);
 
-	async function handleCode(code: string) {
-		if (!sentTo) {
-			return;
-		}
-		setPending(true);
-		setError(null);
-		setNotice(null);
-		const { error: signInError } = await authClient.signIn.emailOtp({ email: sentTo, otp: code });
-		if (signInError) {
-			setPending(false);
-			setError(errorMessage(signInError));
-			return;
-		}
-		await navigate({ to: "/" });
-	}
+	const handleCode = useCallback(
+		async (code: string) => {
+			if (!sentTo) {
+				return;
+			}
+			setPending(true);
+			setError(null);
+			setNotice(null);
+			const { error: signInError } = await authClient.signIn.emailOtp({ email: sentTo, otp: code });
+			if (signInError) {
+				setPending(false);
+				setError(errorMessage(signInError));
+				return;
+			}
+			await navigate({ to: "/" });
+		},
+		[sentTo, navigate]
+	);
 
-	async function handleGoogle() {
+	const handleGoogle = useCallback(async () => {
 		setPending(true);
 		setError(null);
 		// On failure Better Auth returns here with `?error=…`.
@@ -102,9 +112,9 @@ function SignInScreen() {
 			setPending(false);
 			setError(GOOGLE_FAILED);
 		}
-	}
+	}, []);
 
-	async function handlePasskey() {
+	const handlePasskey = useCallback(async () => {
 		setPending(true);
 		setError(null);
 		const { error: passkeyError } = await authClient.signIn.passkey();
@@ -114,13 +124,13 @@ function SignInScreen() {
 			return;
 		}
 		await navigate({ to: "/" });
-	}
+	}, [navigate]);
 
-	function handleChangeIdentifier() {
+	const handleChangeIdentifier = useCallback(() => {
 		setSentTo(null);
 		setError(null);
 		setNotice(null);
-	}
+	}, []);
 
 	return (
 		<main className="mx-auto mt-10 grid w-full max-w-md gap-6 p-6">
@@ -142,7 +152,7 @@ function SignInScreen() {
 							autoComplete="username"
 							id="identifier"
 							name="identifier"
-							onChange={(event) => setIdentifier(event.target.value)}
+							onChange={handleIdentifierChange}
 							required
 							value={identifier}
 						/>
@@ -194,10 +204,17 @@ function CodeStep({
 		codeInput.current?.focus();
 	}, []);
 
-	function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-		event.preventDefault();
-		onSubmit(code);
-	}
+	const handleCodeChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+		setCode(event.currentTarget.value);
+	}, []);
+
+	const handleSubmit = useCallback(
+		(event: SubmitEvent<HTMLFormElement>) => {
+			event.preventDefault();
+			onSubmit(code);
+		},
+		[code, onSubmit]
+	);
 
 	return (
 		<form className="grid gap-4" onSubmit={handleSubmit}>
@@ -214,7 +231,7 @@ function CodeStep({
 					inputMode="numeric"
 					maxLength={CODE_LENGTH}
 					name="code"
-					onChange={(event) => setCode(event.target.value)}
+					onChange={handleCodeChange}
 					pattern={`[0-9]{${CODE_LENGTH}}`}
 					ref={codeInput}
 					required

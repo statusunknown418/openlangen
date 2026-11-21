@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { type SubmitEvent, useState } from "react";
+import { type ChangeEvent, type SubmitEvent, useCallback, useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
 
@@ -39,38 +39,44 @@ function usernameError(error: { code?: string; status: number }): string {
 	}
 }
 
+async function saveUsername(wanted: string, current: string | null): Promise<string | null> {
+	// The user's own username reads as taken, so only check a different one.
+	if (wanted.toLowerCase() !== current) {
+		const { data, error: checkError } = await authClient.isUsernameAvailable({ username: wanted });
+		if (checkError) {
+			return usernameError(checkError);
+		}
+		if (!data.available) {
+			return USERNAME_TAKEN;
+		}
+	}
+	const { error: updateError } = await authClient.updateUser({ username: wanted, displayUsername: wanted });
+	return updateError ? usernameError(updateError) : null;
+}
+
 function UsernameSection({ initial, current }: { current: string | null; initial: string }) {
 	const [username, setUsername] = useState(initial);
 	const [error, setError] = useState<string | null>(null);
 	const [saved, setSaved] = useState(false);
 	const [pending, setPending] = useState(false);
 
-	async function save(): Promise<string | null> {
-		const wanted = username.trim();
-		// The user's own username reads as taken, so only check a different one.
-		if (wanted.toLowerCase() !== current) {
-			const { data, error: checkError } = await authClient.isUsernameAvailable({ username: wanted });
-			if (checkError) {
-				return usernameError(checkError);
-			}
-			if (!data.available) {
-				return USERNAME_TAKEN;
-			}
-		}
-		const { error: updateError } = await authClient.updateUser({ username: wanted, displayUsername: wanted });
-		return updateError ? usernameError(updateError) : null;
-	}
+	const handleUsernameChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+		setUsername(event.currentTarget.value);
+	}, []);
 
-	async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-		event.preventDefault();
-		setPending(true);
-		setError(null);
-		setSaved(false);
-		const failure = await save();
-		setPending(false);
-		setError(failure);
-		setSaved(!failure);
-	}
+	const handleSubmit = useCallback(
+		async (event: SubmitEvent<HTMLFormElement>) => {
+			event.preventDefault();
+			setPending(true);
+			setError(null);
+			setSaved(false);
+			const failure = await saveUsername(username.trim(), current);
+			setPending(false);
+			setError(failure);
+			setSaved(!failure);
+		},
+		[username, current]
+	);
 
 	return (
 		<section aria-labelledby="username-heading" className="grid gap-3">
@@ -86,7 +92,7 @@ function UsernameSection({ initial, current }: { current: string | null; initial
 						autoComplete="username"
 						id="username"
 						name="username"
-						onChange={(event) => setUsername(event.target.value)}
+						onChange={handleUsernameChange}
 						required
 						value={username}
 					/>
@@ -113,18 +119,25 @@ function PasskeysSection() {
 	const [error, setError] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
 
-	async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-		event.preventDefault();
-		setPending(true);
-		setError(null);
-		const result = await authClient.passkey.addPasskey({ name: name.trim() || undefined });
-		setPending(false);
-		if (result?.error) {
-			setError(PASSKEY_NOT_ADDED);
-			return;
-		}
-		setName("");
-	}
+	const handleNameChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+		setName(event.currentTarget.value);
+	}, []);
+
+	const handleSubmit = useCallback(
+		async (event: SubmitEvent<HTMLFormElement>) => {
+			event.preventDefault();
+			setPending(true);
+			setError(null);
+			const result = await authClient.passkey.addPasskey({ name: name.trim() || undefined });
+			setPending(false);
+			if (result?.error) {
+				setError(PASSKEY_NOT_ADDED);
+				return;
+			}
+			setName("");
+		},
+		[name]
+	);
 
 	return (
 		<section aria-labelledby="passkeys-heading" className="grid gap-3">
@@ -134,7 +147,7 @@ function PasskeysSection() {
 			<form className="grid gap-3" onSubmit={handleSubmit}>
 				<div className="grid gap-2">
 					<label htmlFor="passkey-name">Passkey name</label>
-					<input id="passkey-name" name="passkey-name" onChange={(event) => setName(event.target.value)} value={name} />
+					<input id="passkey-name" name="passkey-name" onChange={handleNameChange} value={name} />
 				</div>
 				<button className="button w-fit" disabled={pending} type="submit">
 					{pending ? "Adding…" : "Add a passkey"}
