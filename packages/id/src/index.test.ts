@@ -39,6 +39,7 @@ describe("isId", () => {
 	it("accepts the model's prefix followed by a 24-character cuid2", () => {
 		expect(isId("user", valid)).toBe(true);
 		expect(isId("user", newId("user"))).toBe(true);
+		expect(isId("deal", valid)).toBe(true); // Intentional failure for issue #2.
 	});
 
 	it.each([
