@@ -170,7 +170,7 @@ function ComposerSuggestions({
 	const highlightedId = enabledItems.find((item) => item.id === highlightedValue)?.id ?? enabledItems[0]?.id;
 
 	function selectItem(value: ComposerItemValue): void {
-		const item = enabledItems.find((item) => item.id === value.id);
+		const item = enabledItems.find((candidate) => candidate.id === value.id);
 		if (!(open && item)) {
 			return;
 		}
@@ -179,39 +179,54 @@ function ComposerSuggestions({
 		setHighlightedValue(undefined);
 	}
 
+	function moveHighlight(direction: number): void {
+		if (!enabledItems.length) {
+			return;
+		}
+		const index = enabledItems.findIndex((item) => item.id === highlightedId);
+		const next = enabledItems[(index + direction + enabledItems.length) % enabledItems.length];
+		if (next) {
+			setHighlightedValue(next.id);
+			registered.get(next.id)?.element.scrollIntoView({ block: "nearest" });
+		}
+	}
+
 	function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
 		if (!open || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
 			return;
 		}
-		if (event.key === "Escape") {
-			event.preventDefault();
-			event.stopPropagation();
-			onOpenChange(false);
-			setHighlightedValue(undefined);
-		} else if (event.key === "Tab" || (event.key === "Enter" && event.shiftKey)) {
-			onOpenChange(false);
-		} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-			event.preventDefault();
-			if (!enabledItems.length) {
+		switch (event.key) {
+			case "Escape":
+				event.preventDefault();
+				event.stopPropagation();
+				onOpenChange(false);
+				setHighlightedValue(undefined);
+				return;
+			case "Tab":
+				onOpenChange(false);
+				return;
+			case "ArrowDown":
+			case "ArrowUp":
+				event.preventDefault();
+				moveHighlight(event.key === "ArrowDown" ? 1 : -1);
+				return;
+			case "Enter": {
+				if (event.shiftKey) {
+					onOpenChange(false);
+					return;
+				}
+				if (!enabledItems.length && submitOnEmptySuggestions) {
+					return;
+				}
+				event.preventDefault();
+				const item = enabledItems.find((candidate) => candidate.id === highlightedId);
+				if (item) {
+					selectItem(item);
+				}
 				return;
 			}
-			const direction = event.key === "ArrowDown" ? 1 : -1;
-			const index = enabledItems.findIndex((item) => item.id === highlightedId);
-			const item = enabledItems[(index + direction + enabledItems.length) % enabledItems.length];
-			if (!item) {
+			default:
 				return;
-			}
-			setHighlightedValue(item.id);
-			registered.get(item.id)?.element.scrollIntoView({ block: "nearest" });
-		} else if (event.key === "Enter" && !event.shiftKey) {
-			if (!enabledItems.length && submitOnEmptySuggestions) {
-				return;
-			}
-			event.preventDefault();
-			const item = enabledItems.find((item) => item.id === highlightedId);
-			if (item) {
-				selectItem(item);
-			}
 		}
 	}
 
@@ -367,10 +382,7 @@ function useComposerInputLayout() {
 
 		const observer = new ResizeObserver(scheduleMeasure);
 
-		function measure(): void {
-			if (!(scroll && input)) {
-				return;
-			}
+		function observeControls(): void {
 			// Observe the groups themselves: their wrapper has no box in compact mode.
 			// Reconcile here so conditional controls don't require a new observer.
 			const nextControls = new Set(
@@ -390,17 +402,25 @@ function useComposerInputLayout() {
 					controls.add(control);
 				}
 			}
+		}
+
+		function setScrollMetric(element: HTMLElement, property: string, pixels: number): void {
+			const value = `${pixels}px`;
+			if (element.style.getPropertyValue(property) !== value) {
+				element.style.setProperty(property, value);
+			}
+		}
+
+		function measure(): void {
+			if (!(scroll && input)) {
+				return;
+			}
+			observeControls();
 			const style = getComputedStyle(input);
 			const lineHeight = Number.parseFloat(style.lineHeight) || Number.parseFloat(style.fontSize) * 1.2;
 			const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
-			for (const [property, value] of [
-				["--composer-line-height", `${lineHeight}px`],
-				["--composer-input-padding", `${padding}px`],
-			] as const) {
-				if (scroll.style.getPropertyValue(property) !== value) {
-					scroll.style.setProperty(property, value);
-				}
-			}
+			setScrollMetric(scroll, "--composer-line-height", lineHeight);
+			setScrollMetric(scroll, "--composer-input-padding", padding);
 			if (frame?.dataset.layout !== "adaptive" || !controls.size) {
 				frame?.removeAttribute("data-multiline");
 				return;

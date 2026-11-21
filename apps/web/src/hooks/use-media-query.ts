@@ -26,25 +26,23 @@ function resolveMax(value: Breakpoint | number): string {
 	return `(max-width: ${px - 1}px)`;
 }
 
+function parseQueryInput({ min, max, pointer }: MediaQueryInput): string {
+	const parts: string[] = [];
+	if (min !== undefined && min !== null) {
+		parts.push(resolveMin(min));
+	}
+	if (max !== undefined && max !== null) {
+		parts.push(resolveMax(max));
+	}
+	if (pointer === "coarse" || pointer === "fine") {
+		parts.push(`(pointer: ${pointer})`);
+	}
+	return parts.join(" and ") || "(min-width: 0px)";
+}
+
 function parseQuery(query: BreakpointQuery | MediaQueryInput | (string & {})): string {
 	if (typeof query !== "string") {
-		const parts: string[] = [];
-		if (query.min !== null) {
-			parts.push(resolveMin(query.min));
-		}
-		if (query.max !== null) {
-			parts.push(resolveMax(query.max));
-		}
-		if (query.pointer === "coarse") {
-			parts.push("(pointer: coarse)");
-		}
-		if (query.pointer === "fine") {
-			parts.push("(pointer: fine)");
-		}
-		if (parts.length === 0) {
-			return "(min-width: 0px)";
-		}
-		return parts.join(" and ");
+		return parseQueryInput(query);
 	}
 
 	if (query.startsWith("(")) {
@@ -83,7 +81,7 @@ export function useMediaQuery(query: BreakpointQuery | MediaQueryInput | (string
 	const subscribe = useCallback(
 		(callback: () => void) => {
 			if (typeof window === "undefined") {
-				return () => {};
+				return () => undefined;
 			}
 			const mql = window.matchMedia(mediaQuery);
 			mql.addEventListener("change", callback);

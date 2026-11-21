@@ -2,6 +2,26 @@ import type { ComposerPart, ComposerValue } from "./composer-document";
 
 export const COMPOSER_CLIPBOARD_TYPE = "application/x-coss-composer";
 
+function parseToken(part: Record<string, unknown>): ComposerPart | null {
+	if (
+		(part.type !== "mention" && part.type !== "action") ||
+		typeof part.id !== "string" ||
+		typeof part.label !== "string" ||
+		typeof part.trigger !== "string"
+	) {
+		return null;
+	}
+	return {
+		type: part.type,
+		id: part.id,
+		label: part.label,
+		trigger: part.trigger,
+		...(typeof part.kind === "string" ? { kind: part.kind } : {}),
+		...(typeof part.data === "string" ? { data: part.data } : {}),
+		...(typeof part.text === "string" ? { text: part.text } : {}),
+	};
+}
+
 export function parseComposerClipboard(raw: string): ComposerValue | null {
 	if (!raw || raw.length > 100_000) {
 		return null;
@@ -20,23 +40,11 @@ export function parseComposerClipboard(raw: string): ComposerValue | null {
 				parts.push({ type: "text", text: part.text });
 				continue;
 			}
-			if (
-				(part.type !== "mention" && part.type !== "action") ||
-				typeof part.id !== "string" ||
-				typeof part.label !== "string" ||
-				typeof part.trigger !== "string"
-			) {
+			const token = parseToken(part);
+			if (!token) {
 				return null;
 			}
-			parts.push({
-				type: part.type,
-				id: part.id,
-				label: part.label,
-				trigger: part.trigger,
-				...(typeof part.kind === "string" ? { kind: part.kind } : {}),
-				...(typeof part.data === "string" ? { data: part.data } : {}),
-				...(typeof part.text === "string" ? { text: part.text } : {}),
-			});
+			parts.push(token);
 		}
 		return parts;
 	} catch {

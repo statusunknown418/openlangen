@@ -41,6 +41,8 @@ type ComposerTrigger = {
 
 type ComposerQuery = { character: string; text: string; key: string };
 
+const leadingWhitespace = /^\s/u;
+const trailingWhitespace = /\s$/u;
 const queryNodeIds = new WeakMap<Text, number>();
 let nextQueryNodeId = 0;
 
@@ -62,56 +64,67 @@ function pushText(parts: ComposerPart[], text: string): void {
 	}
 }
 
+function readToken(node: HTMLElement): ComposerTokenPart | null {
+	const { composerToken } = node.dataset;
+	if (composerToken !== "mention" && composerToken !== "action") {
+		return null;
+	}
+	const { id, label, trigger, kind, data, text } = node.dataset;
+	return {
+		type: composerToken,
+		id: id ?? "",
+		label: label ?? "",
+		trigger: trigger ?? "@",
+		...(kind ? { kind } : {}),
+		...(data === undefined ? {} : { data }),
+		...(text === undefined ? {} : { text }),
+	};
+}
+
+function isBlock(node: Node | null): boolean {
+	return node instanceof HTMLElement && (node.tagName === "DIV" || node.tagName === "P");
+}
+
+function readChild(parts: ComposerPart[], node: Node, ignoreTrailingPlaceholder: boolean): void {
+	if (node instanceof Text) {
+		pushText(parts, node.data);
+		return;
+	}
+	if (!(node instanceof HTMLElement)) {
+		return;
+	}
+	const token = readToken(node);
+	if (token) {
+		parts.push(token);
+		return;
+	}
+	if (node.tagName === "BR") {
+		// Browsers end empty lines with a placeholder BR, which is not another newline.
+		if (!node.hasAttribute("data-composer-placeholder") && (!ignoreTrailingPlaceholder || node.nextSibling)) {
+			pushText(parts, "\n");
+		}
+		return;
+	}
+	const block = isBlock(node);
+	if (block && node.previousSibling && !(node.previousSibling instanceof HTMLBRElement)) {
+		pushText(parts, "\n");
+	}
+	for (const child of node.childNodes) {
+		readChild(parts, child, ignoreTrailingPlaceholder);
+	}
+	if (block && node.nextSibling && !isBlock(node.nextSibling)) {
+		pushText(parts, "\n");
+	}
+}
+
 function readValue(root: HTMLElement, ignoreTrailingPlaceholder = true): ComposerValue {
 	if (root instanceof HTMLTextAreaElement) {
 		return root.value ? [{ type: "text", text: root.value }] : [];
 	}
 	const parts: ComposerPart[] = [];
-	function children(parent: HTMLElement): void {
-		const nodes = Array.from(parent.childNodes);
-		for (const [index, node] of nodes.entries()) {
-			if (node instanceof Text) {
-				pushText(parts, node.data);
-				continue;
-			}
-			if (!(node instanceof HTMLElement)) {
-				continue;
-			}
-			const tokenType = node.dataset.composerToken;
-			if (tokenType === "mention" || tokenType === "action") {
-				parts.push({
-					type: tokenType,
-					id: node.dataset.id ?? "",
-					label: node.dataset.label ?? "",
-					trigger: node.dataset.trigger ?? "@",
-					...(node.dataset.kind ? { kind: node.dataset.kind } : {}),
-					...(node.dataset.data === undefined ? {} : { data: node.dataset.data }),
-					...(node.dataset.text === undefined ? {} : { text: node.dataset.text }),
-				});
-			} else if (node.tagName === "BR") {
-				if (node.hasAttribute("data-composer-placeholder")) {
-					continue;
-				}
-				// Browsers end empty lines with a placeholder BR, which is not another newline.
-				if (!ignoreTrailingPlaceholder || index !== nodes.length - 1) {
-					pushText(parts, "\n");
-				}
-			} else {
-				const isBlock = node.tagName === "DIV" || node.tagName === "P";
-				if (isBlock && index > 0 && !(nodes[index - 1] instanceof HTMLBRElement)) {
-					pushText(parts, "\n");
-				}
-				children(node);
-				if (isBlock && index < nodes.length - 1) {
-					const next = nodes[index + 1];
-					if (!(next instanceof HTMLElement && (next.tagName === "DIV" || next.tagName === "P"))) {
-						pushText(parts, "\n");
-					}
-				}
-			}
-		}
+	for (const child of root.childNodes) {
+		readChild(parts, child, ignoreTrailingPlaceholder);
 	}
-	children(root);
 	return parts;
 }
 
@@ -230,7 +243,7 @@ function placeCaretAfterToken(root: HTMLElement, selection: Selection | null): v
 	const token = (anchor instanceof Element ? anchor : anchor?.parentElement)?.closest("[data-composer-token]");
 	if (token && root.contains(token)) {
 		const next = token.nextSibling;
-		if (next instanceof Text && /^\s/u.test(next.data)) {
+		if (next instanceof Text && leadingWhitespace.test(next.data)) {
 			selection.collapse(next, 1);
 		} else if (token.parentNode) {
 			selection.collapse(token.parentNode, Array.from(token.parentNode.childNodes).indexOf(token) + 1);
@@ -239,12 +252,12 @@ function placeCaretAfterToken(root: HTMLElement, selection: Selection | null): v
 	}
 	const { startContainer, startOffset } = range;
 	if (startContainer instanceof Text) {
-		if (/^\s/u.test(startContainer.data.slice(startOffset))) {
+		if (leadingWhitespace.test(startContainer.data.slice(startOffset))) {
 			selection.collapse(startContainer, startOffset + 1);
 		}
 	} else {
 		const next = startContainer.childNodes[startOffset];
-		if (next instanceof Text && /^\s/u.test(next.data)) {
+		if (next instanceof Text && leadingWhitespace.test(next.data)) {
 			selection.collapse(next, 1);
 		}
 	}
@@ -290,11 +303,16 @@ function currentQuery(root: HTMLElement, triggers: readonly ComposerTrigger[]): 
 	) {
 		return null;
 	}
-	if (query.start === 0 && node.previousSibling?.textContent && !/\s$/u.test(node.previousSibling.textContent)) {
+	if (
+		query.start === 0 &&
+		node.previousSibling?.textContent &&
+		!trailingWhitespace.test(node.previousSibling.textContent)
+	) {
 		return null;
 	}
 	if (!queryNodeIds.has(node)) {
-		queryNodeIds.set(node, ++nextQueryNodeId);
+		nextQueryNodeId += 1;
+		queryNodeIds.set(node, nextQueryNodeId);
 	}
 	return {
 		...query,
@@ -350,7 +368,7 @@ function insertItem(input: HTMLDivElement, query: ActiveQuery, suggestion: Compo
 					...(suggestion.data === undefined ? {} : { data: suggestion.data }),
 					...(suggestion.text === undefined ? {} : { text: suggestion.text }),
 				});
-	const hasSeparator = /^\s/u.test(query.node.data.slice(query.end));
+	const hasSeparator = leadingWhitespace.test(query.node.data.slice(query.end));
 	const trailingSpace = hasSeparator ? "" : " ";
 	range.deleteContents();
 	const space = trailingSpace ? document.createTextNode(trailingSpace) : null;
@@ -407,6 +425,13 @@ function readSelection(input: HTMLElement): ComposerSelection | null {
 	};
 }
 
+function selectionNodeLength(node: Node): number {
+	if (node instanceof HTMLElement && node.dataset.composerToken) {
+		return (node.dataset.text ?? `${node.dataset.trigger ?? ""}${node.dataset.label ?? ""}`).length;
+	}
+	return (node.textContent ?? "").length;
+}
+
 function restoreSelection(input: HTMLElement, selection: ComposerSelection | null): void {
 	if (!selection) {
 		return;
@@ -421,11 +446,8 @@ function restoreSelection(input: HTMLElement, selection: ComposerSelection | nul
 	}
 	function point(offset: number): [Node, number] {
 		let remaining = offset;
-		for (const [index, node] of Array.from(input.childNodes).entries()) {
-			const length =
-				node instanceof HTMLElement && node.dataset.composerToken
-					? (node.dataset.text ?? `${node.dataset.trigger ?? ""}${node.dataset.label ?? ""}`).length
-					: (node.textContent ?? "").length;
+		for (const [index, node] of input.childNodes.entries()) {
+			const length = selectionNodeLength(node);
 			if (remaining <= length) {
 				if (node instanceof Text) {
 					return [node, remaining];

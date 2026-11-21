@@ -27,6 +27,10 @@ import {
 	writeValue,
 } from "@/lib/composer-document";
 
+const GROUPED_INPUT_TYPE = /^(insertText|deleteContentBackward|deleteContentForward)$/;
+const TRAILING_WHITESPACE = /\s$/u;
+const LEADING_WHITESPACE = /^\s/u;
+
 type ComposerChangeDetails = {
 	reason: "input" | "selection" | "history" | "reset";
 };
@@ -110,14 +114,14 @@ export function useComposerEditor({
 		selection: null as ComposerSelection | null,
 	});
 	const lastSelection = useRef<ComposerSelection | null>(null);
-	const historyAction = useRef<(direction: "undo" | "redo") => void>(() => {});
+	const historyAction = useRef<((direction: "undo" | "redo") => void) | null>(null);
 	const rootRef = useRef<HTMLFormElement>(null);
-	const composing = useRef(false);
+	const composing = useRef<boolean>(false);
 	const [isComposing, setIsComposing] = useState(false);
 	const compositionValue = useRef(value);
-	const ignoreCompositionInput = useRef(false);
+	const ignoreCompositionInput = useRef<boolean>(false);
 	const dismissedQuery = useRef<string | null>(null);
-	const queryAction = useRef<() => void>(() => {});
+	const queryAction = useRef<(() => void) | null>(null);
 	const [query, setQuery] = useState<ActiveQuery | null>(null);
 	const [tokenHosts, setTokenHosts] = useState<HTMLSpanElement[]>([]);
 	const [, forceReconcile] = useState(0);
@@ -188,7 +192,7 @@ export function useComposerEditor({
 			}
 			if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
 				event.preventDefault();
-				historyAction.current(event.inputType === "historyUndo" ? "undo" : "redo");
+				historyAction.current?.(event.inputType === "historyUndo" ? "undo" : "redo");
 			} else if (!composing.current) {
 				pendingInput.current = {
 					type: event.inputType,
@@ -205,7 +209,7 @@ export function useComposerEditor({
 			const input = inputRef.current;
 			if (input && document.activeElement === input && !composing.current) {
 				lastSelection.current = readSelection(input);
-				queryAction.current();
+				queryAction.current?.();
 			}
 		};
 		document.addEventListener("selectionchange", onSelectionChange);
@@ -218,12 +222,11 @@ export function useComposerEditor({
 		if (!input || composing.current) {
 			return;
 		}
-		const expected: ComposerValue =
-			input instanceof HTMLTextAreaElement
-				? getComposerText(value)
-					? [{ type: "text", text: getComposerText(value) }]
-					: []
-				: value;
+		let expected = value;
+		if (input instanceof HTMLTextAreaElement) {
+			const text = getComposerText(value);
+			expected = text ? [{ type: "text", text }] : [];
+		}
 		if (!equalValue(history.current.current.value, expected)) {
 			lastSelection.current = null;
 			history.current = {
@@ -287,7 +290,7 @@ export function useComposerEditor({
 				const now = Date.now();
 				const group =
 					reason === "input" &&
-					/^(insertText|deleteContentBackward|deleteContentForward)$/.test(before.type) &&
+					GROUPED_INPUT_TYPE.test(before.type) &&
 					previous.inputType === before.type &&
 					now - previous.timestamp < 1000 &&
 					before.selection?.anchor === previous.current.selection?.anchor &&
@@ -353,7 +356,7 @@ export function useComposerEditor({
 			disabled ||
 			readOnly ||
 			composing.current ||
-			!triggers.some((trigger) => trigger.character === character)
+			!triggers.some((item) => item.character === character)
 		) {
 			return;
 		}
@@ -369,8 +372,8 @@ export function useComposerEditor({
 		const end = Math.max(selection.anchor, selection.focus);
 		const preceding = text.slice(0, start);
 		const following = text.slice(end);
-		const prefix = preceding && !/\s$/u.test(preceding) ? " " : "";
-		const suffix = following && !/^\s/u.test(following) ? " " : "";
+		const prefix = preceding && !TRAILING_WHITESPACE.test(preceding) ? " " : "";
+		const suffix = following && !LEADING_WHITESPACE.test(following) ? " " : "";
 		pendingInput.current = { type: "trigger", selection: readSelection(input) };
 		insertPlainText(input, `${prefix}${character}${suffix}`);
 		if (suffix) {
@@ -443,7 +446,7 @@ export function useComposerEditor({
 			(event.key.toLowerCase() === "z" || (event.ctrlKey && event.key.toLowerCase() === "y"))
 		) {
 			event.preventDefault();
-			historyAction.current(event.shiftKey || event.key.toLowerCase() === "y" ? "redo" : "undo");
+			historyAction.current?.(event.shiftKey || event.key.toLowerCase() === "y" ? "redo" : "undo");
 			return;
 		}
 		if (
