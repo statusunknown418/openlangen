@@ -7,6 +7,7 @@ export async function createContext({ req }: { req: Request }): Promise<ApiConte
 	});
 
 	return {
+		auth,
 		db,
 		session,
 	};

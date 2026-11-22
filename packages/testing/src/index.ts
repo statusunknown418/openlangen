@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { handleRpc } from "@openlangen/api/rpc";
 import { createAuthOptions } from "@openlangen/auth";
 import { createDb, createPool, type Database } from "@openlangen/db";
 import { betterAuth } from "better-auth";
@@ -162,4 +163,39 @@ export async function createTestWorkspace(
 		throw new Error("Better Auth created the workspace without an owner member.");
 	}
 	return { workspace, member };
+}
+
+export async function addTestMember(workspaceId: string, role: "owner" | "admin" | "member") {
+	const { user, headers } = await createSignedInUser();
+	const member = await getTestAuth().api.addMember({ body: { organizationId: workspaceId, userId: user.id, role } });
+	return { user, headers, member };
+}
+
+export async function requestRpc(path: string, input: unknown, headers: Headers): Promise<Response> {
+	const auth = getTestAuth();
+	const request = new Request(new URL(`/api/rpc/${path}`, requireEnv("BETTER_AUTH_URL")), {
+		method: "POST",
+		headers: new Headers([...headers, ["content-type", "application/json"]]),
+		body: JSON.stringify({ json: input }),
+	});
+	return await handleRpc(request, { auth, db: getTestDb(), session: await auth.api.getSession({ headers }) });
+}
+
+export async function createTestApiKey({
+	workspace,
+	headers,
+	access,
+}: {
+	workspace: TestWorkspace;
+	headers: Headers;
+	access: "read" | "read_and_move";
+}): Promise<{ id: string; secret: string }> {
+	const response = await requestRpc("apiKeys/create", { workspaceId: workspace.id, name: "Test key", access }, headers);
+	if (!response.ok) {
+		throw new Error(`Creating test API key failed (${response.status}): ${await response.text()}`);
+	}
+	const {
+		json: { id, secret },
+	} = (await response.json()) as { json: { id: string; secret: string } };
+	return { id, secret };
 }

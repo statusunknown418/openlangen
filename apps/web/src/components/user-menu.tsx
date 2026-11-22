@@ -1,11 +1,25 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
+import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { getHomeWorkspace } from "@/functions/workspaces";
 import { authClient, displayName } from "@/lib/auth-client";
 
 export default function UserMenu() {
 	const navigate = useNavigate();
 	const { data: session, isPending } = authClient.useSession();
+	const workspaceSlug = useParams({
+		from: "/_auth/w/$workspaceSlug",
+		shouldThrow: false,
+		select: (params) => params.workspaceSlug,
+	});
+	const { data: home } = useQuery({
+		queryKey: ["home-workspace", session?.user.id],
+		queryFn: () => getHomeWorkspace(),
+		enabled: Boolean(session && !workspaceSlug),
+	});
+	const slug = workspaceSlug ?? home?.slug;
 
 	function handleSignOut() {
 		return authClient.signOut({
@@ -28,19 +42,24 @@ export default function UserMenu() {
 	}
 
 	return (
-		<details className="relative">
-			<Button render={<summary />} variant="outline">
+		<Menu>
+			<MenuTrigger aria-label={`User menu for ${displayName(session.user)}`} render={<Button variant="outline" />}>
 				{displayName(session.user)}
-			</Button>
-			<div className="absolute top-full right-0 z-10 mt-2 grid min-w-56 gap-3 rounded-md border bg-card p-3">
-				<p className="break-all text-muted-foreground text-sm">{session.user.email}</p>
-				<Button render={<Link to="/account" />} variant="link">
-					Account settings
-				</Button>
-				<Button onClick={handleSignOut} variant="destructive-outline">
-					Sign out
-				</Button>
-			</div>
-		</details>
+			</MenuTrigger>
+			<MenuPopup align="end">
+				<MenuGroup>
+					<MenuGroupLabel>{session.user.email}</MenuGroupLabel>
+					<MenuLinkItem render={<Link to="/account" />}>Account settings</MenuLinkItem>
+					{slug ? (
+						<MenuLinkItem render={<Link params={{ workspaceSlug: slug }} to="/w/$workspaceSlug/settings/api-keys" />}>
+							API keys
+						</MenuLinkItem>
+					) : null}
+					<MenuItem onClick={handleSignOut} variant="destructive">
+						Sign out
+					</MenuItem>
+				</MenuGroup>
+			</MenuPopup>
+		</Menu>
 	);
 }

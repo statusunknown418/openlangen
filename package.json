@@ -33,6 +33,7 @@
     "db:generate": "turbo run db:generate -F @openlangen/db --",
     "db:migrate": "turbo run db:migrate -F @openlangen/db --",
     "db:push": "turbo run db:push -F @openlangen/db --",
+    "db:seed-workspaces": "bun run --filter @openlangen/core db:seed-workspaces",
     "db:studio": "turbo run db:studio -F @openlangen/db --",
     "deploy": "bunx vercel deploy",
     "deploy:check": "bunx vercel deploy --dry",

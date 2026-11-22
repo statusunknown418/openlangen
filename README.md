@@ -116,7 +116,7 @@ This starts the test Postgres 18 container (`packages/testing/compose.yaml`, `wa
 
 - Config comes from varlock's `test` environment: `apps/web/.env.test` holds committed, non-secret values. No Polar, Resend, Google or Anthropic credentials are needed.
 - Each database-backed package run gets a fresh `openlangen_test_<random>` database built only from the committed migrations, dropped afterwards. The harness accepts only `postgres://` or `postgresql://` URLs with `localhost` or `127.0.0.1` as the host (including query-string host overrides), and fails if `wal_level` isn't `logical`.
-- `@openlangen/testing` exports `getTestDb()`, `getTestAuth()`, `getSentCode(email)`, `requestAuth(path, init?)`, `cookiesFrom(response)`, `createSignedInUser(overrides?)` and `createTestWorkspace(headers, overrides?)`. Helpers send real `Request`s to Better Auth's handler, with a unique email and slug per call, so tests never share fixtures or truncate. `createSignedInUser` signs up through the email-code endpoints and returns `{ user, headers, workspace }`; codes come from Better Auth's test-utils capture, never from Resend.
+- `@openlangen/testing` exports `getTestDb()`, `getTestAuth()`, `getSentCode(email)`, `requestAuth(path, init?)`, `requestRpc(path, input, headers)`, `cookiesFrom(response)`, `createSignedInUser(overrides?)`, `createTestWorkspace(headers, overrides?)`, `addTestMember(workspaceId, role)` and `createTestApiKey({ workspace, headers, access })`. Helpers send real `Request`s to Better Auth's handler or the app's RPC handler, with a unique email and slug per call, so tests never share fixtures or truncate. `createSignedInUser` signs up through the email-code endpoints and returns `{ user, headers, workspace }`; codes come from Better Auth's test-utils capture, never from Resend.
 - A package that tests against the database copies `packages/testing/.env.schema` (it imports `apps/web`'s values), sets its `test` script to `NODE_ENV=test varlock run -- vitest run`, and adds `globalSetup: ["@openlangen/testing/global-setup"]` to its `vitest.config.ts`.
 - Integration tests for `@openlangen/auth` live in `packages/testing/test/auth/`. The harness depends on the auth package, so putting them in `packages/auth` would make a dependency cycle that Turbo refuses.
 
@@ -141,6 +141,7 @@ openlangen/
 │   ├── api/         # API layer / business logic
 │   ├── auth/        # Authentication configuration & logic
 │   ├── db/          # Database schema, migrations & queries
+│   ├── core/        # Actions behind can(): moveDealToStage, reads, seedWorkspace
 │   ├── id/          # Prefixed IDs: newId(model), isId(model, value)
 │   └── testing/     # Test harness (dev only) and auth integration tests
 ```
@@ -154,6 +155,7 @@ openlangen/
 - `bun run db:push`: Push schema changes to database
 - `bun run db:generate`: Generate a migration from schema changes
 - `bun run db:migrate`: Apply committed migrations (direct connection)
+- `bun run db:seed-workspaces`: Give every workspace without a pipeline the sample "Sales" pipeline and deals
 - `bun run db:studio`: Open database studio UI
 - `bun run check`: Run Biome formatting and linting
 - `bun run deploy:setup`: Link this repo to a Vercel project (first-time setup)
@@ -163,6 +165,10 @@ openlangen/
 - `bun run deploy`: Create a Vercel preview deployment
 - `bun run deploy:prod`: Deploy to Vercel production
 - `bun run deploy:check`: Dry-run a deploy to preview framework detection and included files without uploading
+
+## Public API
+
+Workspace API keys are created by admins in **Settings → API keys** (`/w/<slug>/settings/api-keys`). Integrations send the key in the `x-api-key` header to the versioned API under `/api/v1`. The reference is at `/api/v1/docs` and the OpenAPI document at `/api/v1/openapi.json`.
 
 ## Better Auth Schema Generation
 

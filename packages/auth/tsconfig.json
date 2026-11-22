@@ -8,5 +8,9 @@
     "outDir": "dist"
   },
   "include": ["src/**/*.ts"],
-  "references": [{ "path": "../db" }, { "path": "../id" }]
+  "references": [
+    { "path": "../core" },
+    { "path": "../db" },
+    { "path": "../id" }
+  ]
 }

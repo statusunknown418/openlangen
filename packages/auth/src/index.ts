@@ -1,5 +1,7 @@
+import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { passkey } from "@better-auth/passkey";
+import { seedWorkspace } from "@openlangen/core";
 import type { Database } from "@openlangen/db";
 import * as schema from "@openlangen/db/schema/auth";
 import { type IdModel, newId } from "@openlangen/id";
@@ -14,6 +16,7 @@ import { emailOTP } from "better-auth/plugins/email-otp";
 import { organization } from "better-auth/plugins/organization";
 import { username } from "better-auth/plugins/username";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
+import { ac, roles } from "./access";
 import { type AuthEmailConfig, sendAuthEmail } from "./email";
 import { ensureFirstWorkspace } from "./first-workspace";
 import { createPolarClient } from "./lib/payments";
@@ -31,8 +34,10 @@ export interface AuthConfig {
 	RESEND_API_KEY?: string;
 }
 
-/** Every password path answers 404, so none is left to attack. */
-const PASSWORD_PATHS = [
+// Password auth is off. Workspace keys are minted only by apiKeys.create and cannot be deleted.
+const DISABLED_PATHS = [
+	"/api-key/create",
+	"/api-key/delete",
 	"/sign-in/email",
 	"/sign-up/email",
 	"/sign-in/username",
@@ -48,11 +53,16 @@ const PASSWORD_PATHS = [
 const SEND_CODE_PATH = "/email-otp/send-verification-otp";
 const SIGN_IN_WITH_CODE_PATH = "/sign-in/email-otp";
 
-/**
- * Lets the email-code endpoints take a username in their `email` field. An unknown username
- * gets exactly the answer an unknown email or a wrong code gets, and no answer carries the email.
- */
-const resolveUsername = createAuthMiddleware(async (ctx) => {
+const beforeRequest = createAuthMiddleware(async (ctx) => {
+	// The plugin allows HTTP clients to replace metadata, including the immutable creator ID.
+	if (
+		ctx.request &&
+		ctx.path === "/api-key/update" &&
+		Object.keys(ctx.body ?? {}).some((field) => !["configId", "keyId", "enabled"].includes(field))
+	) {
+		throw new APIError("BAD_REQUEST", { message: "Only the enabled state can be changed." });
+	}
+	// Unknown usernames get the same answer as an unknown email or a wrong code.
 	if (ctx.path !== SEND_CODE_PATH && ctx.path !== SIGN_IN_WITH_CODE_PATH) {
 		return;
 	}
@@ -168,7 +178,7 @@ export function createAuthOptions(env: AuthConfig, database: Database) {
 		}),
 		trustedOrigins: [env.BETTER_AUTH_URL],
 		emailAndPassword: { enabled: false },
-		disabledPaths: PASSWORD_PATHS,
+		disabledPaths: DISABLED_PATHS,
 		secret: env.BETTER_AUTH_SECRET,
 		baseURL: env.BETTER_AUTH_URL,
 		session: {
@@ -183,7 +193,7 @@ export function createAuthOptions(env: AuthConfig, database: Database) {
 			customRules: { "/is-username-available": { window: 60, max: 10 } },
 		},
 		socialProviders: socialProvidersOf(env),
-		hooks: { before: resolveUsername },
+		hooks: { before: beforeRequest },
 		databaseHooks: {
 			user: {
 				create: {
@@ -213,7 +223,25 @@ export function createAuthOptions(env: AuthConfig, database: Database) {
 		},
 		plugins: [
 			...billingPlugins(env),
-			organization(),
+			organization({
+				ac,
+				roles,
+				dynamicAccessControl: { enabled: true },
+				organizationHooks: {
+					afterCreateOrganization: async ({ organization: workspace }) => {
+						await database.transaction((tx) => seedWorkspace(tx, workspace.id));
+					},
+				},
+			}),
+			apiKey({
+				configId: "workspace",
+				references: "organization",
+				defaultPrefix: "olk_",
+				enableMetadata: true,
+				requireName: true,
+				startingCharactersConfig: { charactersLength: 10 },
+				rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 120 },
+			}),
 			emailOTP({
 				async sendVerificationOTP({ email, otp, type }) {
 					// Email verification and password reset don't exist, so only sign-in codes go out.
@@ -242,4 +270,5 @@ export function createAuth(env: AuthConfig, database: Database) {
 	return betterAuth(createAuthOptions(env, database));
 }
 
-export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];
+export type Auth = ReturnType<typeof createAuth>;
+export type Session = Auth["$Infer"]["Session"];

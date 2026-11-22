@@ -89,6 +89,24 @@ export const organization = pgTable(
 	(table) => [uniqueIndex("organization_slug_uidx").on(table.slug)]
 );
 
+export const organizationRole = pgTable(
+	"organization_role",
+	{
+		id: text("id").primaryKey(),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organization.id, { onDelete: "cascade" }),
+		role: text("role").notNull(),
+		permission: text("permission").notNull(),
+		createdAt: timestamp("created_at").defaultNow().notNull(),
+		updatedAt: timestamp("updated_at").$onUpdate(() => /* @__PURE__ */ new Date()),
+	},
+	(table) => [
+		index("organizationRole_organizationId_idx").on(table.organizationId),
+		index("organizationRole_role_idx").on(table.role),
+	]
+);
+
 export const member = pgTable(
 	"member",
 	{
@@ -127,6 +145,39 @@ export const invitation = pgTable(
 	]
 );
 
+export const apikey = pgTable(
+	"apikey",
+	{
+		id: text("id").primaryKey(),
+		configId: text("config_id").default("default").notNull(),
+		name: text("name"),
+		start: text("start"),
+		referenceId: text("reference_id").notNull(),
+		prefix: text("prefix"),
+		key: text("key").notNull(),
+		refillInterval: integer("refill_interval"),
+		refillAmount: integer("refill_amount"),
+		lastRefillAt: timestamp("last_refill_at"),
+		enabled: boolean("enabled").default(true),
+		rateLimitEnabled: boolean("rate_limit_enabled").default(true),
+		rateLimitTimeWindow: integer("rate_limit_time_window").default(60_000),
+		rateLimitMax: integer("rate_limit_max").default(120),
+		requestCount: integer("request_count").default(0),
+		remaining: integer("remaining"),
+		lastRequest: timestamp("last_request"),
+		expiresAt: timestamp("expires_at"),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+		permissions: text("permissions"),
+		metadata: text("metadata"),
+	},
+	(table) => [
+		index("apikey_configId_idx").on(table.configId),
+		index("apikey_referenceId_idx").on(table.referenceId),
+		index("apikey_key_idx").on(table.key),
+	]
+);
+
 export const passkey = pgTable(
 	"passkey",
 	{
@@ -161,8 +212,10 @@ export const authRelations = defineRelationsPart(
 		account,
 		verification,
 		organization,
+		organizationRole,
 		member,
 		invitation,
+		apikey,
 		passkey,
 		rateLimit,
 	},
@@ -202,6 +255,10 @@ export const authRelations = defineRelationsPart(
 			}),
 		},
 		organization: {
+			organizationRoles: r.many.organizationRole({
+				from: r.organization.id,
+				to: r.organizationRole.organizationId,
+			}),
 			members: r.many.member({
 				from: r.organization.id,
 				to: r.member.organizationId,
@@ -209,6 +266,12 @@ export const authRelations = defineRelationsPart(
 			invitations: r.many.invitation({
 				from: r.organization.id,
 				to: r.invitation.organizationId,
+			}),
+		},
+		organizationRole: {
+			organization: r.one.organization({
+				from: r.organizationRole.organizationId,
+				to: r.organization.id,
 			}),
 		},
 		member: {

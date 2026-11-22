@@ -5,7 +5,7 @@ import { defineHandler } from "nitro";
 import { auth } from "../../src/services";
 
 const identifyUser = createAuthMiddleware(auth as BetterAuthInstance, {
-	exclude: ["/api/auth/**"],
+	exclude: ["/api/auth/**", "/api/v1/**"],
 	maskEmail: true,
 });
 

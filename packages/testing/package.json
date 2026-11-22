@@ -11,7 +11,9 @@
     "test": "NODE_ENV=test varlock run -- vitest run"
   },
   "dependencies": {
+    "@openlangen/api": "workspace:*",
     "@openlangen/auth": "workspace:*",
+    "@openlangen/core": "workspace:*",
     "@openlangen/db": "workspace:*",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",

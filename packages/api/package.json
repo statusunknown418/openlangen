@@ -11,11 +11,14 @@
   },
   "dependencies": {
     "@openlangen/auth": "workspace:*",
+    "@openlangen/core": "workspace:*",
     "@openlangen/db": "workspace:*",
+    "@openlangen/id": "workspace:*",
     "@orpc/client": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "@orpc/zod": "catalog:",
+    "better-auth": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
