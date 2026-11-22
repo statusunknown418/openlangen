@@ -1,5 +1,5 @@
 import type { SubmitEvent } from "react";
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { client } from "@/utils/orpc";
 
+// apiKeys.create's limit: the API key plugin's default maximum.
+const NAME_MAX_LENGTH = 32;
+
 function focusSecret(input: HTMLInputElement | null) {
 	input?.focus();
 }
@@ -25,14 +28,14 @@ function SecretPanel({ secret }: { secret: string }) {
 	const id = useId();
 	const [notice, setNotice] = useState("");
 
-	async function copy() {
+	const handleCopy = useCallback(async () => {
 		try {
 			await navigator.clipboard.writeText(secret);
 			setNotice("Copied");
 		} catch {
 			setNotice("Could not copy. Select the API key and copy it manually.");
 		}
-	}
+	}, [secret]);
 
 	return (
 		<>
@@ -59,7 +62,7 @@ function SecretPanel({ secret }: { secret: string }) {
 				</p>
 			</DialogPanel>
 			<DialogFooter>
-				<Button onClick={copy} variant="outline">
+				<Button onClick={handleCopy} variant="outline">
 					Copy
 				</Button>
 				<DialogClose render={<Button />}>Done</DialogClose>
@@ -75,49 +78,60 @@ export function CreateApiKeyDialog({ workspaceId, onCreated }: { workspaceId: st
 	const [error, setError] = useState("");
 	const [secret, setSecret] = useState<string | null>(null);
 
-	function changeOpen(next: boolean) {
-		if (pending) {
-			return;
-		}
-		setOpen(next);
-		setError("");
-		setSecret(null);
-	}
+	const handleOpenChange = useCallback(
+		(next: boolean) => {
+			if (pending) {
+				return;
+			}
+			setOpen(next);
+			setError("");
+			setSecret(null);
+		},
+		[pending]
+	);
 
-	async function create(event: SubmitEvent<HTMLFormElement>) {
-		event.preventDefault();
-		const fields = new FormData(event.currentTarget);
-		const name = String(fields.get("name") ?? "").trim();
-		if (!name) {
-			setError("Enter a name for the API key.");
-			return;
-		}
-		setPending(true);
-		setError("");
-		try {
-			// Do not put this response in a mutation cache. Closing the dialog drops the only copy.
-			const result = await client.apiKeys.create({
-				workspaceId,
-				name,
-				access: fields.get("access") === "read_and_move" ? "read_and_move" : "read",
-			});
-			setSecret(result.secret);
-			onCreated();
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Could not create API key.");
-		} finally {
-			setPending(false);
-		}
-	}
+	const handleSubmit = useCallback(
+		async (event: SubmitEvent<HTMLFormElement>) => {
+			event.preventDefault();
+			const fields = new FormData(event.currentTarget);
+			const name = String(fields.get("name") ?? "").trim();
+			if (!name) {
+				setError("Enter a name for the API key.");
+				return;
+			}
+			setPending(true);
+			setError("");
+			try {
+				// Do not put this response in a mutation cache. Closing the dialog drops the only copy.
+				const result = await client.apiKeys.create({
+					workspaceId,
+					name,
+					access: fields.get("access") === "read_and_move" ? "read_and_move" : "read",
+				});
+				setSecret(result.secret);
+				onCreated();
+			} catch (cause) {
+				setError(cause instanceof Error ? cause.message : "Could not create API key.");
+			} finally {
+				setPending(false);
+			}
+		},
+		[workspaceId, onCreated]
+	);
+
+	const handleNameInvalid = useCallback(
+		() => setError(`Enter a name between 1 and ${NAME_MAX_LENGTH} characters.`),
+		[]
+	);
 
 	return (
-		<Dialog onOpenChange={changeOpen} open={open}>
+		<Dialog onOpenChange={handleOpenChange} open={open}>
 			<DialogTrigger render={<Button />}>Create API key</DialogTrigger>
 			<DialogPopup showCloseButton={false}>
 				{secret ? (
 					<SecretPanel secret={secret} />
 				) : (
-					<form onSubmit={create}>
+					<form onSubmit={handleSubmit}>
 						<DialogHeader>
 							<DialogTitle>Create API key</DialogTitle>
 						</DialogHeader>
@@ -127,10 +141,10 @@ export function CreateApiKeyDialog({ workspaceId, onCreated }: { workspaceId: st
 								<Input
 									autoComplete="off"
 									id={nameId}
-									maxLength={32}
+									maxLength={NAME_MAX_LENGTH}
 									minLength={1}
 									name="name"
-									onInvalid={() => setError("Enter a name between 1 and 32 characters.")}
+									onInvalid={handleNameInvalid}
 									required
 								/>
 							</div>

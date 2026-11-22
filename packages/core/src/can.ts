@@ -1,15 +1,14 @@
 import { workspaceMember, workspaceRole } from "@openlangen/db/schema/app";
 import { and, eq, sql } from "drizzle-orm";
 import { ac, roles } from "./access";
-import { type Actor, ForbiddenError, type Permission, type Transaction } from "./types";
+import { type Actor, type ApiKeyActor, ForbiddenError, type Permission, type Transaction } from "./types";
 
 type Member = typeof workspaceMember.$inferSelect;
-type Key = Extract<Actor, { kind: "api_key" }>;
 
-export function can(tx: Transaction, actor: Key, permission: Permission, workspaceId: string): Promise<null>;
+export function can(tx: Transaction, actor: ApiKeyActor, permission: Permission, workspaceId: string): Promise<null>;
 export function can(
 	tx: Transaction,
-	actor: Exclude<Actor, Key>,
+	actor: Exclude<Actor, ApiKeyActor>,
 	permission: Permission,
 	workspaceId: string
 ): Promise<Member>;

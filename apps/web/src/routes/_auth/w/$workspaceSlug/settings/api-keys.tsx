@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useHydrated } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 
 import { CreateApiKeyDialog } from "@/components/create-api-key-dialog";
 import { Button } from "@/components/ui/button";
@@ -21,14 +21,13 @@ const columns = ["Name", "Key", "Created", "Last used", "Status", "Action"];
 
 function LocalDate({ iso }: { iso: string }) {
 	const hydrated = useHydrated();
-	return <time dateTime={iso}>{hydrated ? dateFormat.format(new Date(iso)) : iso.slice(0, 10)}</time>;
+	return <time dateTime={iso}>{hydrated ? dateFormat.format(new Date(iso)) : iso.split("T", 1)[0]}</time>;
 }
 
 function KeyRow({ entry }: { entry: ApiKeySummary }) {
 	const { workspace, session } = Route.useRouteContext();
-	const { queryKey } = workspaceKeysQuery(workspace.id, session.user.id);
 	const queryClient = useQueryClient();
-	const update = useMutation({
+	const { mutate, isPending, variables } = useMutation({
 		mutationFn: async (next: boolean) => {
 			const { error } = await authClient.apiKey.update({ configId: "workspace", keyId: entry.id, enabled: next });
 			if (error) {
@@ -38,29 +37,33 @@ function KeyRow({ entry }: { entry: ApiKeySummary }) {
 	});
 	useEffect(() => () => toastManager.close(entry.id), [entry.id]);
 
-	function toggle(next: boolean) {
-		toastManager.close(entry.id);
-		update.mutate(next, {
-			onSuccess() {
-				queryClient.setQueryData(
-					queryKey,
-					(keys) => keys?.map((key) => (key.id === entry.id ? { ...key, enabled: next } : key)) ?? keys
-				);
-				toastManager.add({
-					id: entry.id,
-					type: "success",
-					title: next ? "Key enabled" : "Key disabled",
-					description: entry.name,
-					actionProps: { children: "Undo", onClick: () => toggle(!next) },
-				});
-			},
-			onError(error) {
-				toastManager.add({ id: entry.id, type: "error", title: "Key not updated", description: error.message });
-			},
-		});
-	}
+	const toggle = useCallback(
+		(next: boolean) => {
+			toastManager.close(entry.id);
+			mutate(next, {
+				onSuccess() {
+					queryClient.setQueryData(
+						workspaceKeysQuery(workspace.id, session.user.id).queryKey,
+						(keys) => keys?.map((key) => (key.id === entry.id ? { ...key, enabled: next } : key)) ?? keys
+					);
+					toastManager.add({
+						id: entry.id,
+						type: "success",
+						title: next ? "Key enabled" : "Key disabled",
+						description: entry.name,
+						actionProps: { children: "Undo", onClick: () => toggle(!next) },
+					});
+				},
+				onError(error) {
+					toastManager.add({ id: entry.id, type: "error", title: "Key not updated", description: error.message });
+				},
+			});
+		},
+		[entry.id, entry.name, mutate, queryClient, workspace.id, session.user.id]
+	);
 
-	const enabled = update.isPending ? update.variables : entry.enabled;
+	const enabled = isPending ? variables : entry.enabled;
+	const handleToggle = useCallback(() => toggle(!enabled), [toggle, enabled]);
 	const action = enabled ? "Disable" : "Enable";
 	return (
 		<TableRow>
@@ -76,8 +79,8 @@ function KeyRow({ entry }: { entry: ApiKeySummary }) {
 			<TableCell>
 				<Button
 					aria-label={`${action} key ${entry.name}`}
-					disabled={update.isPending}
-					onClick={() => toggle(!enabled)}
+					disabled={isPending}
+					onClick={handleToggle}
 					size="sm"
 					variant="outline"
 				>
@@ -94,13 +97,16 @@ function ApiKeysPage() {
 	const query = workspaceKeysQuery(workspace.id, session.user.id);
 	const { data: keys } = useSuspenseQuery(query);
 
-	async function refresh() {
+	const handleCreated = useCallback(async () => {
 		try {
-			await queryClient.invalidateQueries({ queryKey: query.queryKey }, { throwOnError: true });
+			await queryClient.invalidateQueries(
+				{ queryKey: workspaceKeysQuery(workspace.id, session.user.id).queryKey },
+				{ throwOnError: true }
+			);
 		} catch {
 			toastManager.add({ type: "error", title: "API key created. Reload to refresh the list." });
 		}
-	}
+	}, [queryClient, workspace.id, session.user.id]);
 
 	return (
 		<main className="container mx-auto flex min-w-0 max-w-5xl flex-col gap-6 px-4 py-8">
@@ -109,7 +115,7 @@ function ApiKeysPage() {
 				{keys ? (
 					<CreateApiKeyDialog
 						key={`${workspace.id}:${session.user.id}`}
-						onCreated={refresh}
+						onCreated={handleCreated}
 						workspaceId={workspace.id}
 					/>
 				) : null}

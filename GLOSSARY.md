@@ -10,6 +10,14 @@ An open-source CRM with a built-in cold outbound engine and an AI agent, for fou
 One team's space in openlangen: its records, members, mailboxes and settings.
 _Avoid_: organization, org
 
+**User**:
+A person who signs in to openlangen. One user can be a member of several workspaces.
+_Avoid_: account, login
+
+**Member**:
+A user's place in one workspace, with a role that decides what they may do there.
+_Avoid_: seat, teammate
+
 **Payer**:
 Whoever a workspace's subscription is charged to. That is either the workspace itself, through a payment method one of its admins adds, or the agency user it's linked to.
 _Avoid_: owner, billing admin, customer
@@ -55,13 +63,39 @@ _Avoid_: account, organization
 A record of one possible sale. It has an amount, a currency, and a result of won or lost.
 _Avoid_: opportunity
 
+**Default currency**:
+The currency a workspace's new deals get when none is given. It starts as US dollars.
+_Avoid_: base currency, home currency
+
 **Win probability**:
 The estimated chance, from 0 to 100%, that a deal will be won.
 _Avoid_: likelihood, deal score, confidence
 
+**Pipeline**:
+The ordered stages that a workspace's deals move through.
+_Avoid_: funnel, board
+
+**Stage**:
+One step in a pipeline. Each deal is in exactly one stage.
+_Avoid_: status, phase, column
+
 **Meeting stage**:
 The one stage in each pipeline that means a meeting with the deal's people is booked. A deal that reaches it counts as a meeting.
 _Avoid_: booked stage, demo stage
+
+### Changes and access
+
+**Actor**:
+Whoever makes a change: a member, Kyla, an outside agent, an API key or a job. Kyla, outside agents and jobs act on behalf of a member.
+_Avoid_: author, caller, user
+
+**Audit row**:
+The lasting record of one change to a record: what changed, its old and new values, and the actor who made it.
+_Avoid_: log entry, activity
+
+**API key**:
+A secret that lets an outside script read or change one workspace's data through the API, within the permissions chosen for it. It belongs to the workspace, not to the member who created it.
+_Avoid_: token, access key
 
 ### Outbound
 

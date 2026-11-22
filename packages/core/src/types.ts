@@ -13,6 +13,8 @@ export type Actor =
 	| { kind: "job"; jobId: string; userId: string }
 	| { kind: "api_key"; keyId: string; workspaceId: string; grants: Grants };
 
+export type ApiKeyActor = Extract<Actor, { kind: "api_key" }>;
+
 export class ForbiddenError extends Error {
 	readonly permission: Permission;
 	constructor(permission: Permission) {

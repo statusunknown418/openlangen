@@ -6,6 +6,9 @@ import { z } from "zod";
 
 import { protectedProcedure, publicProcedure } from "../index";
 
+// The API key plugin's default maximum name length.
+const API_KEY_NAME_MAX_LENGTH = 32;
+
 export const appRouter = {
 	healthCheck: publicProcedure.handler(() => "OK"),
 	apiKeys: {
@@ -13,7 +16,7 @@ export const appRouter = {
 			.input(
 				z.strictObject({
 					workspaceId: z.string().refine((id) => isId("organization", id)),
-					name: z.string().trim().min(1).max(32),
+					name: z.string().trim().min(1).max(API_KEY_NAME_MAX_LENGTH),
 					access: z.enum(["read", "read_and_move"]),
 				})
 			)

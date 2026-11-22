@@ -1,12 +1,12 @@
 import { auditRow, deal, pipeline, stage } from "@openlangen/db/schema/app";
-import { type IdModel, isId, newId } from "@openlangen/id";
+import { ID_PREFIXES, type IdModel, isId, newId } from "@openlangen/id";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { can } from "./can";
 import { type Actor, InvalidInputError, NotFoundError, type Transaction } from "./types";
 
 function checkId(model: IdModel, value: string, field: string) {
 	if (typeof value !== "string" || !isId(model, value)) {
-		throw new InvalidInputError(field, `expected a ${model} ID`);
+		throw new InvalidInputError(field, `expected an ID starting with ${ID_PREFIXES[model]}_`);
 	}
 }
 

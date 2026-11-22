@@ -1,6 +1,6 @@
 import type { Auth } from "@openlangen/auth";
 import {
-	type Actor,
+	type ApiKeyActor,
 	ForbiddenError,
 	getPipeline,
 	InvalidInputError,
@@ -34,8 +34,6 @@ interface ApiContext extends Dependencies {
 	responseHeaders: Headers;
 }
 
-type KeyActor = Extract<Actor, { kind: "api_key" }>;
-
 const rateLimit = z.object({ details: z.object({ tryAgainIn: z.number().nonnegative() }) });
 const procedure = os
 	.$context<ApiContext>()
@@ -55,7 +53,7 @@ const procedure = os
 		if (!key) {
 			throw errors.UNAUTHORIZED();
 		}
-		const actor: KeyActor = {
+		const actor: ApiKeyActor = {
 			kind: "api_key",
 			keyId: key.id,
 			workspaceId: key.referenceId,
