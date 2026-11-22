@@ -12,54 +12,14 @@ import {
 	timestamp,
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
-
-export const workspace = pgTable(
-	"workspace",
-	{
-		id: text("id").primaryKey(),
-		name: text("name").notNull(),
-		slug: text("slug").notNull().unique(),
-		logo: text("logo"),
-		defaultCurrency: text("default_currency").notNull().default("USD"),
-	},
-	(t) => [check("workspace_currency_format", sql`${t.defaultCurrency} ~ '^[A-Z]{3}$'`)]
-);
+import { organization } from "./auth";
 
 const workspaceId = () =>
 	text("workspace_id")
 		.notNull()
-		.references(() => workspace.id, { onDelete: "cascade" });
+		.references(() => organization.id, { onDelete: "cascade" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
-
-export const workspaceMember = pgTable(
-	"workspace_member",
-	{
-		id: text("id").primaryKey(),
-		workspaceId: workspaceId(),
-		userId: text("user_id").notNull(),
-		role: text("role").notNull(),
-		displayName: text("display_name").notNull(),
-		image: text("image"),
-		email: text("email").notNull(),
-		username: text("username"),
-	},
-	(t) => [
-		uniqueIndex("workspace_member_workspace_user_idx").on(t.workspaceId, t.userId),
-		index("workspace_member_user_idx").on(t.userId),
-	]
-);
-
-export const workspaceRole = pgTable(
-	"workspace_role",
-	{
-		id: text("id").primaryKey(),
-		workspaceId: workspaceId(),
-		role: text("role").notNull(),
-		permission: jsonb("permission").$type<Record<string, string[]>>().notNull(),
-	},
-	(t) => [uniqueIndex("workspace_role_workspace_role_idx").on(t.workspaceId, t.role)]
-);
 
 export const pipeline = pgTable(
 	"pipeline",

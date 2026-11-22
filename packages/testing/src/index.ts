@@ -75,7 +75,7 @@ export function requestAuth(
 }
 
 /** Like `requestAuth` for a POST, but throws on a non-2xx answer. */
-async function postToAuth(path: string, body: unknown, headers?: Headers): Promise<Response> {
+export async function postToAuth(path: string, body: unknown, headers?: Headers): Promise<Response> {
 	const response = await requestAuth(path, { body, headers });
 	if (!response.ok) {
 		throw new Error(`POST /api/auth${path} answered ${response.status}: ${await response.text()}`);

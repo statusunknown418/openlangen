@@ -85,6 +85,7 @@ export const organization = pgTable(
 		logo: text("logo"),
 		createdAt: timestamp("created_at").notNull(),
 		metadata: text("metadata"),
+		defaultCurrency: text("default_currency").default("USD").notNull(),
 	},
 	(table) => [uniqueIndex("organization_slug_uidx").on(table.slug)]
 );

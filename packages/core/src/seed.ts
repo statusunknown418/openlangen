@@ -1,4 +1,5 @@
-import { deal, pipeline, stage, workspace } from "@openlangen/db/schema/app";
+import { deal, pipeline, stage } from "@openlangen/db/schema/app";
+import { organization } from "@openlangen/db/schema/auth";
 import { newId } from "@openlangen/id";
 import { eq } from "drizzle-orm";
 import { NotFoundError, type Transaction } from "./types";
@@ -57,9 +58,9 @@ function minorUnitsPerMajor(currency: string): number {
 export async function seedWorkspace(tx: Transaction, workspaceId: string): Promise<void> {
 	// Lock a row that exists even before the first pipeline; competing seeders then recheck under the lock.
 	const [target] = await tx
-		.select({ currency: workspace.defaultCurrency })
-		.from(workspace)
-		.where(eq(workspace.id, workspaceId))
+		.select({ currency: organization.defaultCurrency })
+		.from(organization)
+		.where(eq(organization.id, workspaceId))
 		.for("update");
 	if (!target) {
 		throw new NotFoundError("workspace");

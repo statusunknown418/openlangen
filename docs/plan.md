@@ -49,8 +49,8 @@ A spec is a week of work or less. A milestone's tickets are cut with `/to-ticket
   - **PlanetScale** (`dev__openlangen`, Postgres 18.6, a single PS-5 node):
     - `max_connections` 70, which restarts the node;
     - PgBouncer `default_pool_size` 10.
-  - **Zero's publication** (`ZERO_APP_PUBLICATIONS`): only the app's tables, plus display columns for members and workspaces. Never Better Auth's sessions, accounts or verification rows. Set it before the first sync, because changing it later forces a re-sync.
-  - **A `jobs` role**, created in SQL, that can't read Better Auth's tables.
+  - **Zero's publication** (`ZERO_APP_PUBLICATIONS`): only the app's tables, plus display columns of Better Auth's `organization` and `member` tables (ADR 0013). Never sessions, accounts, verification rows, passkeys or API keys. Set it before the first sync, because changing it later forces a re-sync.
+  - **A `jobs` role**, created in SQL, that reads only the membership and role columns `can()` needs from Better Auth's tables (ADR 0013).
   - **zero-cache on Fly:** start on the smallest machine that holds it (1 GB first).
     - Connections: the `postgres` role; a direct `ZERO_UPSTREAM_DB`; pooled `ZERO_CVR_DB` and `ZERO_CHANGE_DB`.
     - Settings: `ZERO_ENABLE_CRUD_MUTATIONS=false`, `ZERO_UPSTREAM_MAX_CONNS=1`, `ZERO_CVR_MAX_CONNS=10`, `ZERO_INITIAL_SYNC_TABLE_COPY_WORKERS=2`.
@@ -64,7 +64,7 @@ A spec is a week of work or less. A milestone's tickets are cut with `/to-ticket
   3. Removing a member stops their chat and MCP calls on the next request.
   4. Kyla's first word appears in under 2 s.
   5. zero-cache restarts on Fly without a full re-copy.
-  6. The `jobs` role is refused on `session`, and Zero's publication contains no Better Auth table.
+  6. The `jobs` role is refused on `session`, and Zero's publication holds no Better Auth column outside ADR 0013's lists.
   7. PS-5 has no out-of-memory kills during the tests.
   8. The POC records whether Zero created its event triggers. Without them, each schema change resets Zero's copy, which Zero's docs call acceptable under 10 GB. Add Zero's manual schema hooks only if resets start to hurt.
   9. A Kyla turn past its time budget finishes on the worker, and its answer reaches every open tab.
@@ -229,7 +229,7 @@ Moved out of the MVP:
 - **One write path:** every change runs as a `packages/core` function `(tx, actor, input)` behind `can()`. That covers the UI, Kyla, MCP, the API, jobs and plugins. Zero enforces nothing by itself: permissions are checked in our queries and mutators. Roles and their permissions are defined with Better Auth's organization access control, which `can()` checks.
 - **IDs:** every ID is its table's prefix plus a cuid2 from `@paralleldrive/cuid2`: `usr_…`, `acc_…`, `org_…` and so on. One helper makes them for Better Auth's tables and ours, in the browser too, because Zero mutators get new IDs from the client.
 - **Data protection:**
-  - Zero's publication holds no Better Auth tables, and jobs use a role that can't read them.
+  - Zero's publication and the `jobs` role reach Better Auth's tables only through ADR 0013's column lists: never sessions, accounts, verification rows or keys.
   - Hatchet payloads carry IDs only.
   - Mailbox tokens are encrypted with AES-256-GCM and decrypted only where sends happen.
   - Own model keys are encrypted with AES-256-GCM in Postgres, and only the web app and the worker hold the key that opens them (ADR 0011).

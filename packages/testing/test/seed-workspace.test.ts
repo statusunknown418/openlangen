@@ -1,5 +1,6 @@
 import { seedWorkspace } from "@openlangen/core";
-import { auditRow, deal, pipeline, stage, workspace } from "@openlangen/db/schema/app";
+import { auditRow, deal, pipeline, stage } from "@openlangen/db/schema/app";
+import { organization } from "@openlangen/db/schema/auth";
 import { isId } from "@openlangen/id";
 import { asc, eq } from "drizzle-orm";
 import { expect, it } from "vitest";
@@ -8,7 +9,7 @@ import { createSignedInUser, createTestWorkspace, getTestDb } from "../src";
 async function readSeed(workspaceId: string) {
 	const db = getTestDb();
 	return {
-		workspace: await db.select().from(workspace).where(eq(workspace.id, workspaceId)),
+		workspace: await db.select().from(organization).where(eq(organization.id, workspaceId)),
 		pipelines: await db.select().from(pipeline).where(eq(pipeline.workspaceId, workspaceId)).orderBy(asc(pipeline.id)),
 		stages: await db.select().from(stage).where(eq(stage.workspaceId, workspaceId)).orderBy(asc(stage.position)),
 		deals: await db.select().from(deal).where(eq(deal.workspaceId, workspaceId)).orderBy(asc(deal.id)),
@@ -67,7 +68,7 @@ it("seeds a pipeline-less workspace only once under competing retries, using its
 		await tx.delete(deal).where(eq(deal.workspaceId, id));
 		await tx.delete(stage).where(eq(stage.workspaceId, id));
 		await tx.delete(pipeline).where(eq(pipeline.workspaceId, id));
-		await tx.update(workspace).set({ defaultCurrency: "JPY" }).where(eq(workspace.id, id));
+		await tx.update(organization).set({ defaultCurrency: "JPY" }).where(eq(organization.id, id));
 	});
 	await Promise.all([db.transaction((tx) => seedWorkspace(tx, id)), db.transaction((tx) => seedWorkspace(tx, id))]);
 	const { pipelines, stages, deals } = await readSeed(id);

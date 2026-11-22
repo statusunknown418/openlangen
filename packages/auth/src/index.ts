@@ -227,6 +227,14 @@ export function createAuthOptions(env: AuthConfig, database: Database) {
 				ac,
 				roles,
 				dynamicAccessControl: { enabled: true },
+				schema: {
+					organization: {
+						// A workspace setting that only server code changes, never Better Auth's endpoints.
+						additionalFields: {
+							defaultCurrency: { type: "string", required: true, defaultValue: "USD", input: false },
+						},
+					},
+				},
 				organizationHooks: {
 					afterCreateOrganization: async ({ organization: workspace }) => {
 						await database.transaction((tx) => seedWorkspace(tx, workspace.id));

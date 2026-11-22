@@ -1,9 +1,11 @@
-import { workspaceMember, workspaceRole } from "@openlangen/db/schema/app";
+import { member, organizationRole } from "@openlangen/db/schema/auth";
 import { and, eq, sql } from "drizzle-orm";
 import { ac, roles } from "./access";
 import { type Actor, type ApiKeyActor, ForbiddenError, type Permission, type Transaction } from "./types";
 
-type Member = typeof workspaceMember.$inferSelect;
+interface Member {
+	id: string;
+}
 
 export function can(tx: Transaction, actor: ApiKeyActor, permission: Permission, workspaceId: string): Promise<null>;
 export function can(
@@ -27,29 +29,35 @@ export async function can(
 	}
 
 	const rows = await tx
-		.select({ member: workspaceMember, customRole: workspaceRole })
-		.from(workspaceMember)
+		.select({
+			id: member.id,
+			role: member.role,
+			customRole: organizationRole.role,
+			customPermission: organizationRole.permission,
+		})
+		.from(member)
 		.leftJoin(
-			workspaceRole,
+			organizationRole,
 			and(
-				eq(workspaceRole.workspaceId, workspaceMember.workspaceId),
-				sql`${workspaceRole.role} = ANY(string_to_array(${workspaceMember.role}, ','))`
+				eq(organizationRole.organizationId, member.organizationId),
+				sql`${organizationRole.role} = ANY(string_to_array(${member.role}, ','))`
 			)
 		)
-		.where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, actor.userId)));
-	const member = rows[0]?.member;
-	if (!member) {
+		.where(and(eq(member.organizationId, workspaceId), eq(member.userId, actor.userId)));
+	const [found] = rows;
+	if (!found) {
 		throw new ForbiddenError(permission);
 	}
-	const allowed = member.role.split(",").some((name) => {
+	const allowed = found.role.split(",").some((name) => {
 		if (name === "owner" || name === "admin" || name === "member") {
 			return roles[name].authorize(permission).success;
 		}
-		const custom = rows.find(({ customRole }) => customRole?.role === name)?.customRole;
-		return custom && ac.newRole(custom.permission).authorize(permission).success;
+		const custom = rows.find(({ customRole }) => customRole === name)?.customPermission;
+		// Better Auth stores a custom role's statements as JSON text.
+		return custom ? ac.newRole(JSON.parse(custom)).authorize(permission).success : false;
 	});
 	if (!allowed || (actor.kind === "mcp_client" && !ac.newRole(actor.grants).authorize(permission).success)) {
 		throw new ForbiddenError(permission);
 	}
-	return member;
+	return { id: found.id };
 }
