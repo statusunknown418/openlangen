@@ -29,9 +29,9 @@ bun install
 This project uses PostgreSQL with Drizzle ORM.
 
 1. Make sure you have a PostgreSQL database set up.
-2. Update your `apps/web/.env` file with your PostgreSQL connection details.
+2. Set `DATABASE_URL` (pooled) and `DATABASE_DIRECT` (direct) in `apps/web/.env`. For PlanetScale URLs, keep `sslmode=verify-full` and remove `sslrootcert=system` from both. The Node `pg` driver treats `system` as a filename; without that parameter it verifies the server using Node's trusted CAs.
 
-3. Apply the committed migrations over the direct connection (`DATABASE_DIRECT`):
+3. Apply the committed migrations over the direct connection (`DATABASE_DIRECT`) using the role that owns the existing tables:
 
 ```bash
 bun run db:migrate
