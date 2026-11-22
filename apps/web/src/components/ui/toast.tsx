@@ -3,7 +3,7 @@
 import { Toast } from "@base-ui/react/toast";
 import { CircleAlertIcon, CircleCheckIcon, InfoIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import type React from "react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const TOAST_ICONS = {
@@ -150,11 +150,7 @@ function Toasts({
 										<Toast.Description className="text-muted-foreground" data-slot="toast-description" />
 									</div>
 								</div>
-								{toast.actionProps && (
-									<Toast.Action className={buttonVariants({ size: "xs" })} data-slot="toast-action">
-										{toast.actionProps.children}
-									</Toast.Action>
-								)}
+								{toast.actionProps && <Toast.Action data-slot="toast-action" render={<Button size="xs" />} />}
 							</Toast.Content>
 						</Toast.Root>
 					);
@@ -225,11 +221,7 @@ function AnchoredToasts({
 												<Toast.Description className="text-muted-foreground" data-slot="toast-description" />
 											</div>
 										</div>
-										{toast.actionProps && (
-											<Toast.Action className={buttonVariants({ size: "xs" })} data-slot="toast-action">
-												{toast.actionProps.children}
-											</Toast.Action>
-										)}
+										{toast.actionProps && <Toast.Action data-slot="toast-action" render={<Button size="xs" />} />}
 									</Toast.Content>
 								)}
 							</Toast.Root>

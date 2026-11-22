@@ -2,6 +2,7 @@
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import type React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const PopoverCreateHandle: typeof PopoverPrimitive.createHandle = PopoverPrimitive.createHandle;
@@ -10,7 +11,12 @@ export const Popover: typeof PopoverPrimitive.Root = PopoverPrimitive.Root;
 
 export function PopoverTrigger({ className, children, ...props }: PopoverPrimitive.Trigger.Props): React.ReactElement {
 	return (
-		<PopoverPrimitive.Trigger className={className} data-slot="popover-trigger" {...props}>
+		<PopoverPrimitive.Trigger
+			className={className}
+			data-slot="popover-trigger"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		>
 			{children}
 		</PopoverPrimitive.Trigger>
 	);
@@ -73,7 +79,9 @@ export function PopoverPopup({
 }
 
 export function PopoverClose({ ...props }: PopoverPrimitive.Close.Props): React.ReactElement {
-	return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
+	return (
+		<PopoverPrimitive.Close data-slot="popover-close" {...props} render={props.render ?? <Button variant="ghost" />} />
+	);
 }
 
 export function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props): React.ReactElement {

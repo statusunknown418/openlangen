@@ -14,11 +14,15 @@ export const Sheet: typeof SheetPrimitive.Root = SheetPrimitive.Root;
 export const SheetPortal: typeof SheetPrimitive.Portal = SheetPrimitive.Portal;
 
 export function SheetTrigger(props: SheetPrimitive.Trigger.Props): React.ReactElement {
-	return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
+	return (
+		<SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} render={props.render ?? <Button variant="ghost" />} />
+	);
 }
 
 export function SheetClose(props: SheetPrimitive.Close.Props): React.ReactElement {
-	return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
+	return (
+		<SheetPrimitive.Close data-slot="sheet-close" {...props} render={props.render ?? <Button variant="ghost" />} />
+	);
 }
 
 export function SheetBackdrop({ className, ...props }: SheetPrimitive.Backdrop.Props): React.ReactElement {
@@ -102,8 +106,8 @@ export function SheetPopup({
 						<SheetPrimitive.Close
 							aria-label="Close"
 							className="absolute end-2 top-2"
-							render={<Button size="icon" variant="ghost" />}
 							{...closeProps}
+							render={closeProps?.render ?? <Button size="icon" variant="ghost" />}
 						>
 							<XIcon />
 						</SheetPrimitive.Close>

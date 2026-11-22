@@ -3,6 +3,7 @@
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
 import { ChevronDownIcon } from "lucide-react";
 import type React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function Accordion(props: AccordionPrimitive.Root.Props): React.ReactElement {
@@ -33,6 +34,7 @@ export function AccordionTrigger({
 				)}
 				data-slot="accordion-trigger"
 				{...props}
+				render={props.render ?? <Button unstyled />}
 			>
 				{children}
 				<ChevronDownIcon

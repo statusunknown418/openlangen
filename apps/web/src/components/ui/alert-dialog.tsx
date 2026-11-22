@@ -2,6 +2,7 @@
 
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import type React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const AlertDialogCreateHandle: typeof AlertDialogPrimitive.createHandle = AlertDialogPrimitive.createHandle;
@@ -11,7 +12,13 @@ export const AlertDialog: typeof AlertDialogPrimitive.Root = AlertDialogPrimitiv
 export const AlertDialogPortal: typeof AlertDialogPrimitive.Portal = AlertDialogPrimitive.Portal;
 
 export function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props): React.ReactElement {
-	return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />;
+	return (
+		<AlertDialogPrimitive.Trigger
+			data-slot="alert-dialog-trigger"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		/>
+	);
 }
 
 export function AlertDialogBackdrop({ className, ...props }: AlertDialogPrimitive.Backdrop.Props): React.ReactElement {
@@ -120,7 +127,13 @@ export function AlertDialogDescription({
 }
 
 export function AlertDialogClose(props: AlertDialogPrimitive.Close.Props): React.ReactElement {
-	return <AlertDialogPrimitive.Close data-slot="alert-dialog-close" {...props} />;
+	return (
+		<AlertDialogPrimitive.Close
+			data-slot="alert-dialog-close"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		/>
+	);
 }
 
 export { AlertDialogBackdrop as AlertDialogOverlay, AlertDialogPopup as AlertDialogContent, AlertDialogPrimitive };

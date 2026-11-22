@@ -6,6 +6,7 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useRender } from "@base-ui/react/use-render";
 import type { ComponentProps, MouseEvent, ReactElement, ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
 	type ComposerEditorOptions,
@@ -350,8 +351,7 @@ export function ComposerItem({
 		),
 	};
 	return useRender({
-		defaultTagName: "button",
-		render,
+		render: render ?? <Button unstyled />,
 		ref: [item.ref, ref ?? null],
 		state: { highlighted, disabled },
 		props: mergeProps<"button">(defaultProps, props),
@@ -441,7 +441,7 @@ export function ComposerSubmit({
 			{...mergeProps<"button">(defaultProps, props)}
 			className={className}
 			ref={ref}
-			render={render}
+			render={render ?? <Button />}
 			style={style}
 		/>
 	);

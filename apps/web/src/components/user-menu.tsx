@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 
+import { Button } from "@/components/ui/button";
 import { authClient, displayName } from "@/lib/auth-client";
 
 export default function UserMenu() {
@@ -20,23 +21,25 @@ export default function UserMenu() {
 
 	if (!session) {
 		return (
-			<Link className="button button-outline" to="/sign-in">
+			<Button render={<Link to="/sign-in" />} variant="outline">
 				Sign in
-			</Link>
+			</Button>
 		);
 	}
 
 	return (
 		<details className="relative">
-			<summary className="button button-outline cursor-pointer list-none">{displayName(session.user)}</summary>
+			<Button render={<summary />} variant="outline">
+				{displayName(session.user)}
+			</Button>
 			<div className="absolute top-full right-0 z-10 mt-2 grid min-w-56 gap-3 rounded-md border bg-card p-3">
 				<p className="break-all text-muted-foreground text-sm">{session.user.email}</p>
-				<Link className="text-button text-sm" to="/account">
+				<Button render={<Link to="/account" />} variant="link">
 					Account settings
-				</Link>
-				<button className="text-left text-button text-destructive text-sm" onClick={handleSignOut} type="button">
+				</Button>
+				<Button onClick={handleSignOut} variant="destructive-outline">
 					Sign out
-				</button>
+				</Button>
 			</div>
 		</details>
 	);

@@ -2,6 +2,7 @@
 
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar";
 import type React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function Toolbar({ className, ...props }: ToolbarPrimitive.Root.Props): React.ReactElement {
@@ -18,7 +19,14 @@ export function Toolbar({ className, ...props }: ToolbarPrimitive.Root.Props): R
 }
 
 export function ToolbarButton({ className, ...props }: ToolbarPrimitive.Button.Props): React.ReactElement {
-	return <ToolbarPrimitive.Button className={cn(className)} data-slot="toolbar-button" {...props} />;
+	return (
+		<ToolbarPrimitive.Button
+			className={cn(className)}
+			data-slot="toolbar-button"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		/>
+	);
 }
 
 export function ToolbarLink({ className, ...props }: ToolbarPrimitive.Link.Props): React.ReactElement {

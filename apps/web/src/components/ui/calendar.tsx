@@ -1,12 +1,28 @@
 "use client";
 
-import { type DateLib, DayPicker } from "@daypicker/react";
+import { type DateLib, type DayButtonProps, DayPicker } from "@daypicker/react";
 import { ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const buttonClassNames =
-	"relative flex size-(--cell-size) text-base sm:text-sm items-center justify-center rounded-lg text-foreground not-in-data-selected:hover:bg-accent disabled:pointer-events-none disabled:opacity-64 [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+	"flex size-(--cell-size) border-0 font-normal pointer-coarse:after:min-h-0 pointer-coarse:after:min-w-0 pointer-coarse:after:pointer-events-none";
+
+function CalendarNavButton(props: React.ComponentProps<"button">): React.ReactElement {
+	return <Button size={null} variant="ghost" {...props} />;
+}
+
+function CalendarDayButton({ day: _day, modifiers, ...props }: DayButtonProps): React.ReactElement {
+	const ref = React.useRef<HTMLButtonElement>(null);
+	React.useEffect(() => {
+		if (modifiers.focused) {
+			ref.current?.focus();
+		}
+	}, [modifiers.focused]);
+
+	return <Button ref={ref} size={null} variant="ghost" {...props} />;
+}
 
 export function Calendar({
 	className,
@@ -23,7 +39,7 @@ export function Calendar({
 		day: "size-(--cell-size) text-sm py-px",
 		day_button: cn(
 			buttonClassNames,
-			"in-data-disabled:pointer-events-none in-[.range-middle]:rounded-none in-[.range-end:not(.range-start)]:rounded-s-none in-[.range-start:not(.range-end)]:rounded-e-none in-[.range-middle]:in-data-selected:bg-accent in-data-selected:bg-primary in-[.range-middle]:in-data-selected:text-foreground in-data-disabled:text-muted-foreground/72 in-data-outside:text-muted-foreground/72 in-data-selected:in-data-outside:text-primary-foreground in-data-selected:text-primary-foreground in-data-disabled:line-through outline-none in-[[data-selected]:not(.range-middle)]:transition-[border-radius,box-shadow] focus-visible:z-1 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+			"in-data-disabled:pointer-events-none in-[.range-middle]:rounded-none in-[.range-end:not(.range-start)]:rounded-s-none in-[.range-start:not(.range-end)]:rounded-e-none in-[.range-middle]:in-data-selected:bg-accent in-data-selected:bg-primary in-data-selected:hover:bg-primary in-[.range-middle]:in-data-selected:hover:bg-accent in-[.range-middle]:in-data-selected:text-foreground in-data-disabled:text-muted-foreground/72 in-data-outside:text-muted-foreground/72 in-data-selected:in-data-outside:text-primary-foreground in-data-selected:text-primary-foreground in-data-disabled:line-through in-[[data-selected]:not(.range-middle)]:transition-[border-radius,box-shadow] focus-visible:z-1 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-0"
 		),
 		dropdown: "absolute bg-popover inset-0 opacity-0",
 		dropdown_root:
@@ -57,6 +73,9 @@ export function Calendar({
 	);
 
 	const defaultComponents = {
+		DayButton: CalendarDayButton,
+		NextMonthButton: CalendarNavButton,
+		PreviousMonthButton: CalendarNavButton,
 		Chevron: ({
 			className,
 			orientation,

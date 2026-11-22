@@ -4,7 +4,7 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 import type * as React from "react";
-import { type Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function Pagination({ className, ...props }: React.ComponentProps<"nav">): React.ReactElement {
@@ -40,24 +40,22 @@ export function PaginationLink({
 }: PaginationLinkProps): React.ReactElement {
 	const defaultProps = {
 		"aria-current": isActive ? ("page" as const) : undefined,
-		className: render
-			? className
-			: cn(
-					buttonVariants({
-						size,
-						variant: isActive ? "outline" : "ghost",
-					}),
-					className
-				),
+		className: render ? className : undefined,
 		"data-active": isActive,
 		"data-slot": "pagination-link",
 	};
 
-	return useRender({
+	const link = useRender({
 		defaultTagName: "a",
 		props: mergeProps<"a">(defaultProps, props),
 		render,
 	});
+
+	return render ? (
+		link
+	) : (
+		<Button className={className} render={link} size={size} variant={isActive ? "outline" : "ghost"} />
+	);
 }
 
 export function PaginationPrevious({

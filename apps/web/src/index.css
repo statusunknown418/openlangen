@@ -304,17 +304,3 @@
 		font-family: var(--font-mono);
 	}
 }
-
-@layer components {
-	.button {
-		@apply inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground text-sm hover:opacity-90 disabled:pointer-events-none disabled:opacity-50;
-	}
-
-	.button-outline {
-		@apply border bg-transparent text-foreground hover:bg-muted;
-	}
-
-	.text-button {
-		@apply cursor-pointer underline underline-offset-4 hover:text-muted-foreground;
-	}
-}

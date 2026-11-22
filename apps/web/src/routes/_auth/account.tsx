@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { type ChangeEvent, type SubmitEvent, useCallback, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
 const TOO_MANY_REQUESTS = 429;
@@ -97,9 +98,9 @@ function UsernameSection({ initial, current }: { current: string | null; initial
 						value={username}
 					/>
 				</div>
-				<button className="button w-fit" disabled={pending} type="submit">
+				<Button className="w-fit" disabled={pending} type="submit">
 					{pending ? "Saving…" : "Save"}
-				</button>
+				</Button>
 			</form>
 			<div className="text-destructive text-sm" id="username-error" role="alert">
 				{error}
@@ -149,9 +150,9 @@ function PasskeysSection() {
 					<label htmlFor="passkey-name">Passkey name</label>
 					<input id="passkey-name" name="passkey-name" onChange={handleNameChange} value={name} />
 				</div>
-				<button className="button w-fit" disabled={pending} type="submit">
+				<Button className="w-fit" disabled={pending} type="submit">
 					{pending ? "Adding…" : "Add a passkey"}
-				</button>
+				</Button>
 			</form>
 			<div className="text-destructive text-sm" role="alert">
 				{error}

@@ -14,6 +14,7 @@ import {
 	AutocompleteList,
 	AutocompleteSeparator,
 } from "@/components/ui/autocomplete";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const CommandDialog: typeof CommandDialogPrimitive.Root = CommandDialogPrimitive.Root;
@@ -23,7 +24,13 @@ export const CommandDialogPortal: typeof CommandDialogPrimitive.Portal = Command
 export const CommandCreateHandle: typeof CommandDialogPrimitive.createHandle = CommandDialogPrimitive.createHandle;
 
 export function CommandDialogTrigger(props: CommandDialogPrimitive.Trigger.Props): React.ReactElement {
-	return <CommandDialogPrimitive.Trigger data-slot="command-dialog-trigger" {...props} />;
+	return (
+		<CommandDialogPrimitive.Trigger
+			data-slot="command-dialog-trigger"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		/>
+	);
 }
 
 export function CommandDialogBackdrop({

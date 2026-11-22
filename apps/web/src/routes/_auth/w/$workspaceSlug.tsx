@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
+import { Button } from "@/components/ui/button";
 import { getPayment } from "@/functions/get-payment";
 import { getWorkspace } from "@/functions/workspaces";
 import { authClient, displayName } from "@/lib/auth-client";
@@ -42,21 +43,21 @@ function WorkspacePage() {
 			<h1 className="font-bold text-2xl">{workspace.name}</h1>
 			<p>Signed in as {displayName(session.user)}</p>
 			<p>
-				<Link className="text-button" to="/account">
+				<Button render={<Link to="/account" />} variant="link">
 					Account settings
-				</Link>
+				</Button>
 			</p>
 			{billingEnabled ? (
 				<section aria-label="Plan" className="grid gap-2">
 					<p>Plan: {hasProSubscription ? "Pro" : "Free"}</p>
 					{hasProSubscription ? (
-						<button className="button w-fit" onClick={handlePortal} type="button">
+						<Button className="w-fit" onClick={handlePortal}>
 							Manage subscription
-						</button>
+						</Button>
 					) : (
-						<button className="button w-fit" onClick={handleUpgrade} type="button">
+						<Button className="w-fit" onClick={handleUpgrade}>
 							Upgrade to Pro
-						</button>
+						</Button>
 					)}
 				</section>
 			) : null}

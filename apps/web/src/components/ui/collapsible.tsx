@@ -2,6 +2,7 @@
 
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible";
 import type React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function Collapsible({ ...props }: CollapsiblePrimitive.Root.Props): React.ReactElement {
@@ -9,7 +10,14 @@ export function Collapsible({ ...props }: CollapsiblePrimitive.Root.Props): Reac
 }
 
 export function CollapsibleTrigger({ className, ...props }: CollapsiblePrimitive.Trigger.Props): React.ReactElement {
-	return <CollapsiblePrimitive.Trigger className={className} data-slot="collapsible-trigger" {...props} />;
+	return (
+		<CollapsiblePrimitive.Trigger
+			className={className}
+			data-slot="collapsible-trigger"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		/>
+	);
 }
 
 export function CollapsiblePanel({ className, ...props }: CollapsiblePrimitive.Panel.Props): React.ReactElement {

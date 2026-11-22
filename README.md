@@ -49,9 +49,9 @@ Open [http://localhost:3001](http://localhost:3001) in your browser to see the f
 
 ## UI Customization
 
-The web app owns its UI and uses native HTML controls.
+Use `Button` from `@/components/ui/button` for web app actions. Set `type="submit"` for form submissions; other buttons default to `type="button"`. For navigation styled as a button, use `render={<Link to="…" />}` to keep the anchor semantics.
 
-- Change design tokens and control styles in `apps/web/src/index.css`.
+- Change design tokens in `apps/web/src/index.css` and button variants in `apps/web/src/components/ui/button.tsx`.
 - Update application components in `apps/web/src/components/`.
 - The shadcn CLI configuration in `apps/web/components.json` targets app-local styles, components, and utilities.
 

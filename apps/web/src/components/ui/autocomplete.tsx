@@ -3,6 +3,7 @@
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import type React from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
@@ -63,6 +64,7 @@ export function AutocompleteInput({
 						sizeValue === "sm" ? "end-0" : "end-0.5"
 					)}
 					{...triggerProps}
+					render={triggerProps?.render ?? <Button unstyled />}
 				>
 					<AutocompletePrimitive.Icon data-slot="autocomplete-icon">
 						<ChevronsUpDownIcon />
@@ -224,6 +226,7 @@ export function AutocompleteClear({ className, ...props }: AutocompletePrimitive
 			)}
 			data-slot="autocomplete-clear"
 			{...props}
+			render={props.render ?? <Button unstyled />}
 		>
 			<XIcon />
 		</AutocompletePrimitive.Clear>
@@ -248,7 +251,12 @@ export function AutocompleteTrigger({
 	...props
 }: AutocompletePrimitive.Trigger.Props): React.ReactElement {
 	return (
-		<AutocompletePrimitive.Trigger className={className} data-slot="autocomplete-trigger" {...props}>
+		<AutocompletePrimitive.Trigger
+			className={className}
+			data-slot="autocomplete-trigger"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		>
 			{children}
 		</AutocompletePrimitive.Trigger>
 	);

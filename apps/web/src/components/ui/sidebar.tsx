@@ -291,7 +291,7 @@ export function SidebarRail({ className, ...props }: React.ComponentProps<"butto
 	const { toggleSidebar } = useSidebar();
 
 	return (
-		<button
+		<Button
 			aria-label="Toggle Sidebar"
 			className={cn(
 				"absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex",
@@ -308,6 +308,7 @@ export function SidebarRail({ className, ...props }: React.ComponentProps<"butto
 			tabIndex={-1}
 			title="Toggle Sidebar"
 			type="button"
+			unstyled
 			{...props}
 		/>
 	);
@@ -419,7 +420,7 @@ export function SidebarGroupLabel({
 
 export function SidebarGroupAction({
 	className,
-	render,
+	render = <Button unstyled />,
 	...props
 }: useRender.ComponentProps<"button">): React.ReactElement {
 	const defaultProps = {
@@ -435,7 +436,6 @@ export function SidebarGroupAction({
 	};
 
 	return useRender({
-		defaultTagName: "button",
 		props: mergeProps(defaultProps, props),
 		render,
 	});
@@ -480,7 +480,7 @@ export function SidebarMenuButton({
 	size = "default",
 	tooltip,
 	className,
-	render,
+	render = <Button unstyled />,
 	...props
 }: useRender.ComponentProps<"button"> & {
 	isActive?: boolean;
@@ -499,7 +499,6 @@ export function SidebarMenuButton({
 	const buttonProps = mergeProps<"button">(defaultProps, props);
 
 	const buttonElement = useRender({
-		defaultTagName: "button",
 		props: buttonProps,
 		render,
 	});
@@ -525,7 +524,7 @@ export function SidebarMenuButton({
 export function SidebarMenuAction({
 	className,
 	showOnHover = false,
-	render,
+	render = <Button unstyled />,
 	...props
 }: useRender.ComponentProps<"button"> & {
 	showOnHover?: boolean;
@@ -548,7 +547,6 @@ export function SidebarMenuAction({
 	};
 
 	return useRender({
-		defaultTagName: "button",
 		props: mergeProps<"button">(defaultProps, props),
 		render,
 	});

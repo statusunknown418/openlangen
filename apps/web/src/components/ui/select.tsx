@@ -6,6 +6,7 @@ import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import { ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "lucide-react";
 import type * as React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const Select: typeof SelectPrimitive.Root = SelectPrimitive.Root;
@@ -33,8 +34,6 @@ export interface SelectButtonProps extends useRender.ComponentProps<"button"> {
 }
 
 export function SelectButton({ className, size, render, children, ...props }: SelectButtonProps): React.ReactElement {
-	const typeValue: React.ButtonHTMLAttributes<HTMLButtonElement>["type"] = render ? undefined : "button";
-
 	const defaultProps = {
 		children: (
 			<>
@@ -44,13 +43,11 @@ export function SelectButton({ className, size, render, children, ...props }: Se
 		),
 		className: cn(selectTriggerVariants({ size }), "min-w-0", className),
 		"data-slot": "select-button",
-		type: typeValue,
 	};
 
 	return useRender({
-		defaultTagName: "button",
 		props: mergeProps<"button">(defaultProps, props),
-		render,
+		render: render ?? <Button unstyled />,
 	});
 }
 
@@ -58,12 +55,14 @@ export function SelectTrigger({
 	className,
 	size = "default",
 	children,
+	render = <Button unstyled />,
 	...props
 }: SelectPrimitive.Trigger.Props & VariantProps<typeof selectTriggerVariants>): React.ReactElement {
 	return (
 		<SelectPrimitive.Trigger
 			className={cn(selectTriggerVariants({ size }), className)}
 			data-slot="select-trigger"
+			render={render}
 			{...props}
 		>
 			{children}

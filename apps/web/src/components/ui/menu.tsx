@@ -3,6 +3,7 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { ChevronRightIcon } from "lucide-react";
 import type * as React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const MenuCreateHandle: typeof MenuPrimitive.createHandle = MenuPrimitive.createHandle;
@@ -13,7 +14,12 @@ export const MenuPortal: typeof MenuPrimitive.Portal = MenuPrimitive.Portal;
 
 export function MenuTrigger({ className, children, ...props }: MenuPrimitive.Trigger.Props): React.ReactElement {
 	return (
-		<MenuPrimitive.Trigger className={className} data-slot="menu-trigger" {...props}>
+		<MenuPrimitive.Trigger
+			className={className}
+			data-slot="menu-trigger"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		>
 			{children}
 		</MenuPrimitive.Trigger>
 	);

@@ -44,12 +44,12 @@ export function Drawer({
 
 export const DrawerPortal: typeof DrawerPrimitive.Portal = DrawerPrimitive.Portal;
 
-export function DrawerTrigger(props: DrawerPrimitive.Trigger.Props): React.ReactElement {
-	return <DrawerPrimitive.Trigger data-slot="drawer-trigger" {...props} />;
+export function DrawerTrigger({ render = <Button />, ...props }: DrawerPrimitive.Trigger.Props): React.ReactElement {
+	return <DrawerPrimitive.Trigger data-slot="drawer-trigger" render={render} {...props} />;
 }
 
-export function DrawerClose(props: DrawerPrimitive.Close.Props): React.ReactElement {
-	return <DrawerPrimitive.Close data-slot="drawer-close" {...props} />;
+export function DrawerClose({ render = <Button />, ...props }: DrawerPrimitive.Close.Props): React.ReactElement {
+	return <DrawerPrimitive.Close data-slot="drawer-close" render={render} {...props} />;
 }
 
 export function DrawerSwipeArea({
@@ -381,7 +381,7 @@ export function DrawerMenu({ className, render, ...props }: useRender.ComponentP
 export function DrawerMenuItem({
 	className,
 	variant = "default",
-	render,
+	render = <Button unstyled />,
 	disabled,
 	...props
 }: useRender.ComponentProps<"button"> & {
@@ -399,7 +399,6 @@ export function DrawerMenuItem({
 	};
 
 	return useRender({
-		defaultTagName: "button",
 		props: mergeProps<"button">(defaultProps, props),
 		render,
 	});
@@ -455,6 +454,7 @@ export function DrawerMenuGroupLabel({
 export function DrawerMenuTrigger({
 	className,
 	children,
+	render = <Button unstyled />,
 	...props
 }: DrawerPrimitive.Trigger.Props): React.ReactElement {
 	return (
@@ -464,6 +464,7 @@ export function DrawerMenuTrigger({
 				className
 			)}
 			data-slot="drawer-menu-trigger"
+			render={render}
 			{...props}
 		>
 			{children}

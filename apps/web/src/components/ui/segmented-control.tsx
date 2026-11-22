@@ -3,6 +3,7 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import * as React from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export type SegmentedControlSize = "default" | "lg" | "sm";
@@ -75,13 +76,11 @@ export function SegmentedControlItem({
 		),
 		"data-size": resolvedSize,
 		"data-slot": "segmented-control-item",
-		...(render ? {} : { type: "button" as const }),
 	};
 
 	return useRender({
-		defaultTagName: "button",
 		props: mergeProps<"button">(defaultProps, props),
-		render,
+		render: render ?? <Button unstyled />,
 	});
 }
 

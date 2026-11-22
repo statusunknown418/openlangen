@@ -3,6 +3,7 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
@@ -108,6 +109,7 @@ export function ComboboxInput({
 						sizeValue === "sm" ? "end-0" : "end-0.5"
 					)}
 					{...triggerProps}
+					render={triggerProps?.render ?? <Button unstyled />}
 				>
 					<ComboboxPrimitive.Icon data-slot="combobox-icon">
 						<ChevronsUpDownIcon />
@@ -121,6 +123,7 @@ export function ComboboxInput({
 						sizeValue === "sm" ? "end-0" : "end-0.5"
 					)}
 					{...clearProps}
+					render={clearProps?.render ?? <Button unstyled />}
 				>
 					<XIcon />
 				</ComboboxClear>
@@ -135,7 +138,12 @@ export function ComboboxTrigger({
 	...props
 }: ComboboxPrimitive.Trigger.Props): React.ReactElement {
 	return (
-		<ComboboxPrimitive.Trigger className={className} data-slot="combobox-trigger" {...props}>
+		<ComboboxPrimitive.Trigger
+			className={className}
+			data-slot="combobox-trigger"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		>
 			{children}
 		</ComboboxPrimitive.Trigger>
 	);
@@ -282,7 +290,14 @@ export function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Pro
 }
 
 export function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props): React.ReactElement {
-	return <ComboboxPrimitive.Clear className={className} data-slot="combobox-clear" {...props} />;
+	return (
+		<ComboboxPrimitive.Clear
+			className={className}
+			data-slot="combobox-clear"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		/>
+	);
 }
 
 export function ComboboxStatus({ className, ...props }: ComboboxPrimitive.Status.Props): React.ReactElement {
@@ -356,6 +371,7 @@ export function ComboboxChipRemove(props: ComboboxPrimitive.ChipRemove.Props): R
 			className="h-full shrink-0 cursor-pointer px-1.5 opacity-80 hover:opacity-100 [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5"
 			data-slot="combobox-chip-remove"
 			{...props}
+			render={props.render ?? <Button unstyled />}
 		>
 			<XIcon />
 		</ComboboxPrimitive.ChipRemove>

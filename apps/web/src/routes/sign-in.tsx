@@ -1,6 +1,7 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { type ChangeEvent, type SubmitEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { getUser } from "@/functions/get-user";
 import { authClient } from "@/lib/auth-client";
 
@@ -157,9 +158,9 @@ function SignInScreen() {
 							value={identifier}
 						/>
 					</div>
-					<button className="button w-full" disabled={pending} type="submit">
+					<Button disabled={pending} type="submit">
 						{pending ? "Sending…" : "Send code"}
-					</button>
+					</Button>
 				</form>
 			)}
 
@@ -172,12 +173,12 @@ function SignInScreen() {
 
 			{sentTo ? null : (
 				<div className="grid gap-2">
-					<button className="button button-outline w-full" disabled={pending} onClick={handleGoogle} type="button">
+					<Button disabled={pending} onClick={handleGoogle} variant="outline">
 						Continue with Google
-					</button>
-					<button className="button button-outline w-full" disabled={pending} onClick={handlePasskey} type="button">
+					</Button>
+					<Button disabled={pending} onClick={handlePasskey} variant="outline">
 						Sign in with a passkey
-					</button>
+					</Button>
 				</div>
 			)}
 		</main>
@@ -238,15 +239,15 @@ function CodeStep({
 					value={code}
 				/>
 			</div>
-			<button className="button w-full" disabled={pending} type="submit">
+			<Button disabled={pending} type="submit">
 				{pending ? "Signing in…" : "Sign in"}
-			</button>
-			<button className="button button-outline w-full" disabled={pending} onClick={onResend} type="button">
+			</Button>
+			<Button disabled={pending} onClick={onResend} variant="outline">
 				Send a new code
-			</button>
-			<button className="text-button text-sm" onClick={onChangeIdentifier} type="button">
+			</Button>
+			<Button onClick={onChangeIdentifier} variant="link">
 				Use a different email or username
-			</button>
+			</Button>
 		</form>
 	);
 }

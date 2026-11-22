@@ -16,11 +16,19 @@ export const Dialog: typeof DialogPrimitive.Root = DialogPrimitive.Root;
 export const DialogPortal: typeof DialogPrimitive.Portal = DialogPrimitive.Portal;
 
 export function DialogTrigger(props: DialogPrimitive.Trigger.Props): React.ReactElement {
-	return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
+	return (
+		<DialogPrimitive.Trigger
+			data-slot="dialog-trigger"
+			{...props}
+			render={props.render ?? <Button variant="ghost" />}
+		/>
+	);
 }
 
 export function DialogClose(props: DialogPrimitive.Close.Props): React.ReactElement {
-	return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
+	return (
+		<DialogPrimitive.Close data-slot="dialog-close" {...props} render={props.render ?? <Button variant="ghost" />} />
+	);
 }
 
 export function DialogBackdrop({ className, ...props }: DialogPrimitive.Backdrop.Props): React.ReactElement {
@@ -79,8 +87,8 @@ export function DialogPopup({
 						<DialogPrimitive.Close
 							aria-label="Close"
 							className="absolute end-2 top-2"
-							render={<Button size="icon" variant="ghost" />}
 							{...closeProps}
+							render={closeProps?.render ?? <Button size="icon" variant="ghost" />}
 						>
 							<XIcon />
 						</DialogPrimitive.Close>
