@@ -60,7 +60,7 @@
     "@types/node": "^26.6.6",
     "husky": "latest",
     "tsx": "^4.23.15",
-    "turbo": "^2.11.10",
+    "turbo": "^2.11.13",
     "typescript": "catalog:",
     "ultracite": "8.0.0",
     "varlock": "catalog:"

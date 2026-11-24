@@ -1,5 +1,32 @@
 {
   "context": {
     "fileName": ["GEMINI.md", "AGENTS.md"]
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "^run_shell_command$",
+        "hooks": [
+          {
+            "name": "impeccable-session",
+            "type": "command",
+            "command": "[ ! -f '/Users/statusunknown418/.gemini/skills/impeccable/scripts/impeccable' ] || '/Users/statusunknown418/.gemini/skills/impeccable/scripts/impeccable' hook",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "impeccable-completion",
+            "type": "command",
+            "command": "[ ! -f '/Users/statusunknown418/.gemini/skills/impeccable/scripts/impeccable' ] || '/Users/statusunknown418/.gemini/skills/impeccable/scripts/impeccable' hook",
+            "timeout": 30000
+          }
+        ]
+      }
+    ]
   }
 }

@@ -8,7 +8,7 @@ export default defineConfig({
 	schemaFilter: ["public"],
 	breakpoints: true,
 	dbCredentials: {
-		//! NOTE: DIRECT CONNECTION SHALL ONLY BE USED FOR MIGRATIONS OR ZERO.DB
+		//! NOTE: DIRECT CONNECTION SHALL ONLY BE USED FOR MIGRATIONS & ZERO.DB
 		url: process.env.DATABASE_DIRECT || "",
 	},
 });
