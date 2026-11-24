@@ -108,11 +108,22 @@ For more details, see the guide on [Deploying to Vercel](https://www.better-t-st
 
 ## Testing
 
+The only containerized local service is the disposable test Postgres. On Apple silicon with macOS 26 or later, install [Apple `container`](https://github.com/apple/container) and start its runtime. No Docker or Compose plugin is needed:
+
+```bash
+brew install container
+container system start --enable-kernel-install
+```
+
+On other platforms, or on Macs without `container`, start Docker with Compose instead. Use one runtime at a time; both publish the same loopback port.
+
 ```bash
 bun run test
 ```
 
-This starts the test Postgres 18 container (`packages/testing/compose.yaml`, `wal_level=logical`, port 54329) if it isn't running, then runs `turbo run test`. Each package's tests run on Vitest under Node; never use `bun test`. Docker must be running.
+`bun run test` starts or reuses Postgres 18 on `127.0.0.1:54329`, waits until it is ready, then runs `turbo run test` (Vitest under Node; never use `bun test`). `bun run services:up` starts the database without running tests. Both runtimes use the image and settings in `packages/testing/compose.yaml`, including `wal_level=logical`.
+
+To discard the test database, run `container stop openlangen-test-postgres` on Apple or `docker compose -f packages/testing/compose.yaml down` on Docker. The data lives in memory; do not use this database for persistent development records.
 
 - Config comes from varlock's `test` environment: `apps/web/.env.test` holds committed, non-secret values. No Polar, Resend, Google or Anthropic credentials are needed.
 - Each database-backed package run gets a fresh `openlangen_test_<random>` database built only from the committed migrations, dropped afterwards. The harness accepts only `postgres://` or `postgresql://` URLs with `localhost` or `127.0.0.1` as the host (including query-string host overrides), and fails if `wal_level` isn't `logical`.
@@ -151,6 +162,7 @@ openlangen/
 - `bun run dev`: Start all applications in development mode
 - `bun run build`: Build all applications
 - `bun run check-types`: Check TypeScript types across all apps
+- `bun run services:up`: Start the local test Postgres without running tests
 - `bun run test`: Start the test Postgres and run every package's tests
 - `bun run db:push`: Push schema changes to database
 - `bun run db:generate`: Generate a migration from schema changes

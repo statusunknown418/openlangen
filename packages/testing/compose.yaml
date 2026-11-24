@@ -3,12 +3,14 @@ name: openlangen-test
 
 services:
   postgres:
-    image: postgres:18
+    image: docker.io/library/postgres:18
     command: ["postgres", "-c", "wal_level=logical"]
     environment:
       POSTGRES_PASSWORD: postgres
     ports:
-      - "54329:5432"
+      - host_ip: 127.0.0.1
+        published: "54329"
+        target: 5432
     tmpfs:
       - /var/lib/postgresql
     healthcheck:

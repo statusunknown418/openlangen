@@ -49,7 +49,8 @@
     "fix": "ultracite fix",
     "postinstall": "varlock codegen --path ./apps/web/ && varlock codegen --path ./packages/db/",
     "prepare": "husky",
-    "test": "docker compose -f packages/testing/compose.yaml up -d --wait && turbo run test"
+    "services:up": "bun packages/testing/start-postgres.mjs",
+    "test": "bun run services:up && turbo run test"
   },
   "dependencies": {
     "zod": "catalog:"
