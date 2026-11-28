@@ -6,8 +6,8 @@ import { createMiddleware } from "@tanstack/react-start";
 import { evlogErrorHandler } from "evlog/nitro/v3";
 import { AnchoredToastProvider, ToastProvider } from "@/components/ui/toast";
 import type { orpc } from "@/utils/orpc";
-import Header from "../components/header";
 import appCss from "../index.css?url";
+
 export interface RouterAppContext {
 	orpc: typeof orpc;
 	queryClient: QueryClient;
@@ -28,7 +28,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 				content: "width=device-width, initial-scale=1",
 			},
 			{
-				title: "My App",
+				title: "openlangen",
 			},
 		],
 		links: [
@@ -51,10 +51,7 @@ function RootDocument() {
 			<body>
 				<ToastProvider>
 					<AnchoredToastProvider>
-						<div className="grid h-svh grid-rows-[auto_1fr]">
-							<Header />
-							<Outlet />
-						</div>
+						<Outlet />
 						<TanStackRouterDevtools position="bottom-left" />
 						<ReactQueryDevtools buttonPosition="bottom-right" position="bottom" />
 						<Scripts />

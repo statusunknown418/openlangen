@@ -5,6 +5,7 @@ import { createDb, createPool, type Database } from "@openlangen/db";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import { inject } from "vitest";
+import type {} from "./global-setup";
 
 function requireEnv(name: string): string {
 	const value = process.env[name];

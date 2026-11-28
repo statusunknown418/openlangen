@@ -199,6 +199,16 @@ export const passkey = pgTable(
 	(table) => [index("passkey_userId_idx").on(table.userId), index("passkey_credentialID_idx").on(table.credentialID)]
 );
 
+export const jwks = pgTable("jwks", {
+	id: text("id").primaryKey(),
+	publicKey: text("public_key").notNull(),
+	privateKey: text("private_key").notNull(),
+	createdAt: timestamp("created_at").notNull(),
+	expiresAt: timestamp("expires_at"),
+	alg: text("alg"),
+	crv: text("crv"),
+});
+
 export const rateLimit = pgTable("rate_limit", {
 	id: text("id").primaryKey(),
 	key: text("key").notNull().unique(),
@@ -218,6 +228,7 @@ export const authRelations = defineRelationsPart(
 		invitation,
 		apikey,
 		passkey,
+		jwks,
 		rateLimit,
 	},
 	(r) => ({

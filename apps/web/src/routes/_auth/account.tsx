@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ChangeEvent, type SubmitEvent, useCallback, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,12 @@ function AccountPage() {
 
 	return (
 		<main className="container mx-auto grid max-w-3xl gap-8 px-4 py-8">
-			<h1 className="font-bold text-2xl">Account settings</h1>
+			<div className="flex items-center justify-between gap-4">
+				<h1 className="font-bold text-2xl">Account settings</h1>
+				<Button render={<Link to="/" />} size="sm" variant="outline">
+					Back to workspace
+				</Button>
+			</div>
 			<UsernameSection current={session.user.username ?? null} initial={session.user.displayUsername ?? ""} />
 			<PasskeysSection />
 		</main>

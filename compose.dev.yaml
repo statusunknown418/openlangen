@@ -1,0 +1,50 @@
+# Dev-only local full stack (Postgres 18 + zero-cache 1.11.4).
+# Separate from the self-host compose file (ADR 0007, MVP 7).
+name: openlangen-dev
+
+services:
+  postgres:
+    image: docker.io/library/postgres:18
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: openlangen
+    ports:
+      - host_ip: 127.0.0.1
+        published: "54328"
+        target: 5432
+    volumes:
+      - openlangen_dev_pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "openlangen", "-h", "127.0.0.1"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+  zero-cache:
+    image: docker.io/rocicorp/zero:1.11.4
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - host_ip: 127.0.0.1
+        published: "4848"
+        target: 4848
+    environment:
+      ZERO_ADMIN_PASSWORD: dev-admin-password
+      ZERO_UPSTREAM_DB: postgres://postgres:postgres@postgres:5432/openlangen
+      ZERO_CVR_DB: postgres://postgres:postgres@postgres:5432/openlangen
+      ZERO_CHANGE_DB: postgres://postgres:postgres@postgres:5432/openlangen
+      ZERO_APP_PUBLICATIONS: zero_app
+      ZERO_ENABLE_CRUD_MUTATIONS: "false"
+      ZERO_QUERY_URL: http://host.docker.internal:3001/api/zero/query
+      ZERO_MUTATE_URL: http://host.docker.internal:3001/api/zero/mutate
+      ZERO_REPLICA_FILE: /data/replica.db
+    volumes:
+      - openlangen_dev_zero_replica:/data
+
+volumes:
+  openlangen_dev_pg:
+  openlangen_dev_zero_replica:

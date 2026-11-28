@@ -47,6 +47,43 @@ bun run dev
 
 Open [http://localhost:3001](http://localhost:3001) in your browser to see the fullstack application.
 
+## Run the full stack locally
+
+To run the full realtime stack locally (Postgres 18 with `wal_level=logical`, `rocicorp/zero:1.11.4` on port `4848`, and the web app on port `3001`) using either Apple `container` or Docker Compose (`compose.dev.yaml`, separate from MVP 7's self-host compose file):
+
+```bash
+bun run dev:local
+```
+
+This runs the required startup sequence automatically:
+
+1. Starts local Postgres 18 on `127.0.0.1:54328` (`wal_level=logical`).
+2. Runs `bun run db:migrate` against that database so the `zero_app` publication exists before zero-cache's first sync.
+3. Starts `rocicorp/zero:1.11.4` on `http://localhost:4848` with the SQLite replica stored on a named volume (`openlangen_dev_zero_replica`), `ZERO_APP_PUBLICATIONS=zero_app`, `ZERO_ENABLE_CRUD_MUTATIONS=false`, and `ZERO_QUERY_URL`/`ZERO_MUTATE_URL` pointing at the dev server on port `3001`.
+4. Starts the web app at [http://localhost:3001](http://localhost:3001) with `DATABASE_URL`, `DATABASE_DIRECT`, and `ZERO_CACHE_URL` pointing at the local services.
+
+### Signing in locally
+
+With `NODE_ENV=development` and `RESEND_API_KEY` unset (default in `dev:local`), Better Auth prints each sign-in email code directly to the dev server console as `Email code for <email>: <code>`. Enter any email address on `/sign-in`, copy the code from the console, and you will land on your seeded workspace's Deals board (`/w/<slug>/deals`).
+
+### Adding test members (`member` and read-only `viewer`)
+
+Once you have a workspace slug, add a plain `member` (can move deals, cannot rename modules) and a custom `viewer` role (`deal: read` only, created through Better Auth's dynamic access control API) with:
+
+```bash
+bun run dev:add-members <workspace-slug>
+```
+
+By default this creates/adds `member@example.test` and `viewer@example.test` (override with `--member-email` / `--viewer-email`). Sign in as either user in a second browser window using the email code printed to the dev server console.
+
+### Resetting the local Zero replica
+
+To drop the `zero-cache` SQLite replica volume and force a fresh initial sync on the next `bun run dev:local`:
+
+```bash
+bun run dev:local:reset
+```
+
 ## UI Customization
 
 Use `Button` from `@/components/ui/button` for web app actions. Set `type="submit"` for form submissions; other buttons default to `type="button"`. For navigation styled as a button, use `render={<Link to="…" />}` to keep the anchor semantics.
@@ -160,6 +197,9 @@ openlangen/
 ## Available Scripts
 
 - `bun run dev`: Start all applications in development mode
+- `bun run dev:local`: Start local Postgres 18, migrate, start `rocicorp/zero:1.11.4`, and run the web app
+- `bun run dev:local:reset`: Drop the local `zero-cache` replica volume
+- `bun run dev:add-members <slug>`: Add `member` and custom read-only `viewer` users to a local workspace
 - `bun run build`: Build all applications
 - `bun run check-types`: Check TypeScript types across all apps
 - `bun run services:up`: Start the local test Postgres without running tests

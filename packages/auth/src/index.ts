@@ -13,6 +13,7 @@ import { type BetterAuthOptions, betterAuth, type GenericEndpointContext } from 
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { generateRandomString } from "better-auth/crypto";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
 import { username } from "better-auth/plugins/username";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
@@ -269,6 +270,13 @@ export function createAuthOptions(env: AuthConfig, database: Database) {
 			// Always explicit: the plugin's defaults fall back to "localhost" or the request's Origin.
 			// Each Vercel preview has its own BETTER_AUTH_URL, so its passkeys work nowhere else.
 			passkey({ rpID: appUrl.hostname, rpName: "openlangen", origin: appUrl.origin }),
+			jwt({
+				jwt: {
+					expirationTime: "5m",
+					definePayload: ({ user }) => ({ sub: user.id }),
+				},
+				disableSettingJwtHeader: true,
+			}),
 			tanstackStartCookies(),
 		],
 	} satisfies BetterAuthOptions;

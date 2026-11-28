@@ -1,4 +1,5 @@
 export { can } from "./can";
+export { DEFAULT_MODULE_LABELS, type ModuleKey, renameModule } from "./customization";
 export { getPipeline, listDeals, moveDealToStage } from "./deals";
 export { seedWorkspace } from "./seed";
 export {

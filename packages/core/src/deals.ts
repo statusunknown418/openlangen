@@ -1,14 +1,9 @@
 import { auditRow, deal, pipeline, stage } from "@openlangen/db/schema/app";
-import { ID_PREFIXES, type IdModel, isId, newId } from "@openlangen/id";
+import { newId } from "@openlangen/id";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { can } from "./can";
+import { auditActor, checkId } from "./helpers";
 import { type Actor, InvalidInputError, NotFoundError, type Transaction } from "./types";
-
-function checkId(model: IdModel, value: string, field: string) {
-	if (typeof value !== "string" || !isId(model, value)) {
-		throw new InvalidInputError(field, `expected an ID starting with ${ID_PREFIXES[model]}_`);
-	}
-}
 
 async function findStage(tx: Transaction, workspaceId: string, stageId: string) {
 	const [found] = await tx
@@ -19,27 +14,6 @@ async function findStage(tx: Transaction, workspaceId: string, stageId: string) 
 		throw new NotFoundError("stage");
 	}
 	return found;
-}
-
-function auditActor(actor: Actor, member: { id: string } | null) {
-	if (actor.kind === "api_key") {
-		return { actorId: actor.keyId, onBehalfOfMemberId: null };
-	}
-	if (!member) {
-		throw new Error("Authorized person-backed actor has no member");
-	}
-	switch (actor.kind) {
-		case "member":
-			return { actorId: member.id, onBehalfOfMemberId: null };
-		case "kyla":
-			return { actorId: actor.runId, onBehalfOfMemberId: member.id };
-		case "mcp_client":
-			return { actorId: actor.clientId, onBehalfOfMemberId: member.id };
-		case "job":
-			return { actorId: actor.jobId, onBehalfOfMemberId: member.id };
-		default:
-			throw new Error("Unknown actor kind");
-	}
 }
 
 export async function moveDealToStage(

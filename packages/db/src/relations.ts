@@ -19,6 +19,9 @@ export const relations = {
 			pipeline: r.one.pipeline({ from: r.deal.pipelineId, to: r.pipeline.id }),
 			stage: r.one.stage({ from: r.deal.stageId, to: r.stage.id }),
 		},
+		labelOverride: {
+			workspace: r.one.organization({ from: r.labelOverride.workspaceId, to: r.organization.id }),
+		},
 		auditRow: {
 			workspace: r.one.organization({ from: r.auditRow.workspaceId, to: r.organization.id }),
 		},

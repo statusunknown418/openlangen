@@ -74,6 +74,21 @@ export const deal = pgTable(
 	]
 );
 
+export const labelOverride = pgTable(
+	"label_override",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => newId("labelOverride")),
+		workspaceId: workspaceId(),
+		moduleKey: text("module_key").notNull(),
+		label: text("label").notNull(),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [uniqueIndex("label_override_workspace_module_uidx").on(t.workspaceId, t.moduleKey)]
+);
+
 export const auditRow = pgTable(
 	"audit_row",
 	{
