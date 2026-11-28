@@ -15,7 +15,8 @@
     "@openlangen/db": "workspace:*",
     "@openlangen/id": "workspace:*",
     "better-auth": "catalog:",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "fractional-indexing": "catalog:"
   },
   "devDependencies": {
     "@openlangen/config": "workspace:*",

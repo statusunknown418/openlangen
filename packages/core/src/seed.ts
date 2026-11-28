@@ -2,6 +2,7 @@ import { deal, pipeline, stage } from "@openlangen/db/schema/app";
 import { organization } from "@openlangen/db/schema/auth";
 import { newId } from "@openlangen/id";
 import { eq } from "drizzle-orm";
+import { generateNKeysBetween } from "fractional-indexing";
 import { NotFoundError, type Transaction } from "./types";
 
 interface SampleStage {
@@ -75,10 +76,17 @@ export async function seedWorkspace(tx: Transaction, workspaceId: string): Promi
 	}
 	const pipelineId = newId("pipeline");
 	await tx.insert(pipeline).values({ id: pipelineId, workspaceId, name: "Sales" });
-	const stages = samples.map(({ name, deals }, position) => ({
-		row: { id: newId("stage"), workspaceId, pipelineId, position, name, isMeetingStage: name === "Meeting booked" },
-		deals,
-	}));
+	const positions = generateNKeysBetween(null, null, samples.length);
+	const stages = samples.map(({ name, deals }, index) => {
+		const position = positions[index];
+		if (!position) {
+			throw new Error(`Missing position key for stage ${index}`);
+		}
+		return {
+			row: { id: newId("stage"), workspaceId, pipelineId, position, name, isMeetingStage: name === "Meeting booked" },
+			deals,
+		};
+	});
 	await tx.insert(stage).values(stages.map(({ row }) => row));
 	await tx.insert(deal).values(
 		stages.flatMap(({ row, deals }) =>

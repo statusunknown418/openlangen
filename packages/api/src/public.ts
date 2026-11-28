@@ -84,7 +84,8 @@ const publicApiRouter = {
 		.output(pipeline)
 		.handler(async ({ context }) => {
 			const { actor } = context;
-			return (await core(context, (tx) => getPipeline(tx, actor, { workspaceId: actor.workspaceId }))).pipeline;
+			const found = (await core(context, (tx) => getPipeline(tx, actor, { workspaceId: actor.workspaceId }))).pipeline;
+			return { ...found, stages: found.stages.map((s, position) => ({ ...s, position })) };
 		}),
 	deals: procedure
 		.route({ method: "GET", path: "/deals", summary: "List deals, newest update first, optionally filtered by stage" })

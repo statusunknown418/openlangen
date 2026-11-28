@@ -108,7 +108,7 @@ it("names the invalid field and never moves a deal across pipelines", async () =
 	await getTestDb().insert(pipeline).values({ id: pipelineId, workspaceId: f.workspace.id, name: "Renewals" });
 	await getTestDb()
 		.insert(stage)
-		.values({ id: otherStage, workspaceId: f.workspace.id, pipelineId, name: "First", position: 0 });
+		.values({ id: otherStage, workspaceId: f.workspace.id, pipelineId, name: "First", position: "a0" });
 	const cases = [
 		[f.move(otherStage), "stageId"],
 		[f.request(`/deals/${f.deal.id}/stage`, {}), "stageId"],

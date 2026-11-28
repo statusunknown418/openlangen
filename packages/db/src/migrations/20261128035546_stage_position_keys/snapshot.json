@@ -1,0 +1,83 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "4541e107-4ced-441e-8aff-7456f829accb",
+  "prevIds": [
+    "2e89bc0a-2119-40fa-8867-0e26254add9a"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "stage",
+        "position"
+      ],
+      "writes": [
+        "s|colprop|public.stage.position.type",
+        "s|colprop|public.stage.position.default"
+      ],
+      "reads": [
+        "n|tbl|public.stage",
+        "n|sch|public",
+        "n|col|public.stage.position"
+      ],
+      "sqlHash": "9950aaa0236c9130"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "stage",
+        "stage_pipeline_position_idx"
+      ],
+      "writes": [
+        "s|idx|public.stage_pipeline_position_idx",
+        "n|idx|public.stage_pipeline_position_idx",
+        "e|idx|public.stage_pipeline_position_idx",
+        "n|rel|public.stage_pipeline_position_idx"
+      ],
+      "reads": [
+        "n|tbl|public.stage",
+        "n|sch|public",
+        "n|col|public.stage.pipeline_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "8ec482b9a66b9332"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"stage\",\"position\"]",
+      "set": {
+        "type": "text"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"stage_pipeline_position_idx\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "pipeline_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "\"position\" COLLATE \"C\"",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    }
+  ]
+}

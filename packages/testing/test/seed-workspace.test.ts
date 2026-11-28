@@ -11,7 +11,11 @@ async function readSeed(workspaceId: string) {
 	return {
 		workspace: await db.select().from(organization).where(eq(organization.id, workspaceId)),
 		pipelines: await db.select().from(pipeline).where(eq(pipeline.workspaceId, workspaceId)).orderBy(asc(pipeline.id)),
-		stages: await db.select().from(stage).where(eq(stage.workspaceId, workspaceId)).orderBy(asc(stage.position)),
+		stages: await db
+			.select()
+			.from(stage)
+			.where(eq(stage.workspaceId, workspaceId))
+			.orderBy(asc(stage.position), asc(stage.id)),
 		deals: await db.select().from(deal).where(eq(deal.workspaceId, workspaceId)).orderBy(asc(deal.id)),
 		audit: await db.select().from(auditRow).where(eq(auditRow.workspaceId, workspaceId)),
 	};
@@ -29,13 +33,14 @@ it("seeds Sales and its twelve sample deals exactly once when a workspace is cre
 	expect(pipelines).toMatchObject([{ name: "Sales" }]);
 	const pipelineId = pipelines[0]?.id;
 	expect(isId("pipeline", pipelineId ?? "")).toBe(true);
-	expect(stages.map((s) => [s.position, s.name, s.isMeetingStage])).toEqual([
-		[0, "Lead", false],
-		[1, "Qualified", false],
-		[2, "Meeting booked", true],
-		[3, "Proposal", false],
-		[4, "Negotiation", false],
+	expect(stages.map((s) => [s.name, s.isMeetingStage])).toEqual([
+		["Lead", false],
+		["Qualified", false],
+		["Meeting booked", true],
+		["Proposal", false],
+		["Negotiation", false],
 	]);
+	expect(stages.every((s) => typeof s.position === "string" && s.position.length > 0)).toBe(true);
 	expect(stages.every((s) => isId("stage", s.id) && s.pipelineId === pipelineId)).toBe(true);
 	expect(deals).toHaveLength(12);
 	expect(deals.filter((d) => d.currency === "USD")).toHaveLength(10);

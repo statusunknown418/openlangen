@@ -1,17 +1,6 @@
 import { newId } from "@openlangen/id";
 import { sql } from "drizzle-orm";
-import {
-	bigint,
-	boolean,
-	check,
-	index,
-	integer,
-	jsonb,
-	pgTable,
-	text,
-	timestamp,
-	uniqueIndex,
-} from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { organization } from "./auth";
 
 const workspaceId = () =>
@@ -46,11 +35,12 @@ export const stage = pgTable(
 			.notNull()
 			.references(() => pipeline.id),
 		name: text("name").notNull(),
-		position: integer("position").notNull(),
+		// COLLATE "C" is set in the migration; Drizzle pg-core does not declare column collations.
+		position: text("position").notNull(),
 		isMeetingStage: boolean("is_meeting_stage").notNull().default(false),
 	},
 	(t) => [
-		index("stage_pipeline_position_idx").on(t.pipelineId, t.position),
+		index("stage_pipeline_position_idx").on(t.pipelineId, sql`${t.position} COLLATE "C"`),
 		uniqueIndex("stage_one_meeting_idx").on(t.pipelineId).where(sql`${t.isMeetingStage}`),
 	]
 );
