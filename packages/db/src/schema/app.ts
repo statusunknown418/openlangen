@@ -59,6 +59,8 @@ export const deal = pgTable(
 			.notNull()
 			.references(() => stage.id, { onDelete: "restrict" }),
 		name: text("name").notNull(),
+		// COLLATE "C" is set in the migration; Drizzle pg-core does not declare column collations.
+		position: text("position").notNull(),
 		amount: bigint("amount", { mode: "number" }).notNull(),
 		currency: text("currency").notNull(),
 		result: text("result", { enum: ["won", "lost"] }),
@@ -69,7 +71,7 @@ export const deal = pgTable(
 		check("deal_safe_amount", sql`${t.amount} between -9007199254740991 and 9007199254740991`),
 		check("deal_currency_format", sql`${t.currency} ~ '^[A-Z]{3}$'`),
 		check("deal_result_values", sql`${t.result} in ('won', 'lost')`),
-		index("deal_workspace_stage_idx").on(t.workspaceId, t.stageId),
+		index("deal_workspace_stage_position_idx").on(t.workspaceId, t.stageId, sql`${t.position} COLLATE "C"`),
 		index("deal_pipeline_idx").on(t.pipelineId),
 	]
 );

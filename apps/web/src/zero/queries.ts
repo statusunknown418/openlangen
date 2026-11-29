@@ -26,7 +26,7 @@ export const queries = defineQueries({
 					.where("workspaceId", workspaceId)
 					.orderBy("position", "asc")
 					.orderBy("id", "asc")
-					.related("deals", (d) => d.where("workspaceId", workspaceId).orderBy("createdAt", "asc").orderBy("id", "asc"))
+					.related("deals", (d) => d.where("workspaceId", workspaceId).orderBy("position", "asc").orderBy("id", "asc"))
 			)
 			.one()
 	),

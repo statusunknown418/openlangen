@@ -74,7 +74,8 @@ async function core<T>(context: ApiContext, call: (tx: Transaction) => Promise<T
 }
 
 function wireDeal(row: typeof dealTable.$inferSelect) {
-	return { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+	const { position: _position, ...rest } = row;
+	return { ...rest, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
 const publicApiRouter = {

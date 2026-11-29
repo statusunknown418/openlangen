@@ -6,6 +6,7 @@ export const moveToStageArgs = z.object({
 	workspaceId: z.string(),
 	dealId: z.string(),
 	stageId: z.string(),
+	position: z.string().optional(),
 });
 
 export const renameModuleArgs = z.object({
@@ -21,6 +22,7 @@ export const mutators = defineMutators({
 			await tx.mutate.deal.update({
 				id: args.dealId,
 				stageId: args.stageId,
+				...(args.position === undefined ? {} : { position: args.position }),
 				updatedAt: Date.now(),
 			});
 		}),

@@ -114,6 +114,62 @@ it("moves a deal through Zero and writes the same audit row as the public API (e
 	expect(apiAudit?.actorKind).toBe("api_key");
 });
 
+it("persists manual deal position keys across and within stages and sorts board query by (position, id)", async () => {
+	const f = await seedFixture();
+	const db = getTestDb();
+	const member = await addTestMember(f.workspace.id, "member");
+	const { token } = await mintZeroToken(member.headers);
+
+	// Move Acme from Lead to the top of Qualified using key "Zz" (sorts before "a0" under COLLATE "C").
+	const moveTopRes = await zeroPush(token, [
+		{
+			name: "deal.moveToStage",
+			args: { workspaceId: f.workspace.id, dealId: f.deal.id, stageId: f.qualified.id, position: "Zz" },
+		},
+	]);
+	expect(moveTopRes.status).toBe(200);
+	expect(((await moveTopRes.json()) as PushBody).mutations[0]?.result).toEqual({});
+
+	const boardAfterCrossMove = await runSyncedQuery<
+		{ stages: { id: string; deals: { id: string; name: string; position: string }[] }[] } | undefined
+	>(token, "board", { workspaceId: f.workspace.id });
+	const qualifiedAfterCrossMove = boardAfterCrossMove?.stages.find((s) => s.id === f.qualified.id);
+	expect(qualifiedAfterCrossMove?.deals.map((d) => d.name)).toEqual(["Acme", "Lumen Studio", "Fable Supply"]);
+
+	// Reorder Acme within Qualified to sit between Lumen Studio ("a0") and Fable Supply ("a1").
+	const reorderRes = await zeroPush(token, [
+		{
+			name: "deal.moveToStage",
+			args: { workspaceId: f.workspace.id, dealId: f.deal.id, stageId: f.qualified.id, position: "a0V" },
+		},
+	]);
+	expect(reorderRes.status).toBe(200);
+	expect(((await reorderRes.json()) as PushBody).mutations[0]?.result).toEqual({});
+
+	const boardAfterReorder = await runSyncedQuery<
+		{ stages: { id: string; deals: { id: string; name: string; position: string }[] }[] } | undefined
+	>(token, "board", { workspaceId: f.workspace.id });
+	const qualifiedAfterReorder = boardAfterReorder?.stages.find((s) => s.id === f.qualified.id);
+	expect(qualifiedAfterReorder?.deals.map((d) => d.name)).toEqual(["Lumen Studio", "Acme", "Fable Supply"]);
+
+	// Same-stage reorder does not write a second deal.stage_changed audit row.
+	const audits = await db.query.auditRow.findMany({
+		where: { workspaceId: f.workspace.id, recordId: f.deal.id },
+	});
+	expect(audits).toHaveLength(1);
+
+	// Invalid position key is refused with no DB write.
+	const badPosRes = await zeroPush(token, [
+		{
+			name: "deal.moveToStage",
+			args: { workspaceId: f.workspace.id, dealId: f.deal.id, stageId: f.qualified.id, position: "not a key!" },
+		},
+	]);
+	expect(badPosRes.status).toBe(200);
+	expect(((await badPosRes.json()) as PushBody).mutations[0]?.result).toMatchObject({ error: "app" });
+	expect((await db.query.deal.findFirst({ where: { id: f.deal.id } }))?.position).toBe("a0V");
+});
+
 it("refuses a custom read-only role on deal.moveToStage with no DB write (exit test 2, Zero)", async () => {
 	const f = await seedFixture();
 	const db = getTestDb();

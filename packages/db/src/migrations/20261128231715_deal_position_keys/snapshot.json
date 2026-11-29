@@ -1,0 +1,132 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0a68d78d-64d8-428a-afb4-cbb56bd0afab",
+  "prevIds": [
+    "f894a3f3-fadc-4abd-894b-e4f4a7145c73"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "deal",
+        "deal_workspace_stage_idx"
+      ],
+      "writes": [
+        "s|idx|public.deal_workspace_stage_idx",
+        "n|idx|public.deal_workspace_stage_idx",
+        "e|idx|public.deal_workspace_stage_idx",
+        "n|rel|public.deal_workspace_stage_idx"
+      ],
+      "reads": [
+        "e|tbl|public.deal",
+        "n|sch|public",
+        "e|col|public.deal.workspace_id",
+        "e|col|public.deal.stage_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "deal",
+        "position"
+      ],
+      "writes": [
+        "s|col|public.deal.position",
+        "n|col|public.deal.position",
+        "e|col|public.deal.position"
+      ],
+      "reads": [
+        "n|tbl|public.deal",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "deal",
+        "deal_workspace_stage_position_idx"
+      ],
+      "writes": [
+        "s|idx|public.deal_workspace_stage_position_idx",
+        "n|idx|public.deal_workspace_stage_position_idx",
+        "e|idx|public.deal_workspace_stage_position_idx",
+        "n|rel|public.deal_workspace_stage_position_idx"
+      ],
+      "reads": [
+        "n|tbl|public.deal",
+        "n|sch|public",
+        "n|col|public.deal.workspace_id",
+        "n|col|public.deal.stage_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "deal",
+        "name": "position",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "deal",
+        "name": "deal_workspace_stage_position_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspace_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "stage_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "\"position\" COLLATE \"C\"",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"deal_workspace_stage_idx\"]"
+    }
+  ]
+}

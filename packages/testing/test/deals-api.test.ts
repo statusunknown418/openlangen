@@ -47,6 +47,7 @@ it("moves Acme once, records the API key and leaves an idempotent retry unchange
 		currency: f.deal.currency,
 		amount: f.deal.amount,
 	});
+	expect(updated).not.toHaveProperty("position");
 	expect(await f.stored()).toMatchObject({ stageId: f.qualified.id });
 	const retry = await f.move(f.qualified.id);
 	expect(retry.status).toBe(200);

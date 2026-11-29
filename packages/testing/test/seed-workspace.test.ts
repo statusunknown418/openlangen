@@ -52,6 +52,8 @@ it("seeds Sales and its twelve sample deals exactly once when a workspace is cre
 			(d) =>
 				isId("deal", d.id) &&
 				d.pipelineId === pipelineId &&
+				typeof d.position === "string" &&
+				d.position.length > 0 &&
 				Number.isSafeInteger(d.amount) &&
 				d.amount >= 100_000 &&
 				d.amount <= 6_000_000

@@ -1,9 +1,30 @@
 import { auditRow, deal, pipeline, stage } from "@openlangen/db/schema/app";
 import { newId } from "@openlangen/id";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { generateKeyBetween } from "fractional-indexing";
 import { can } from "./can";
 import { auditActor, checkId } from "./helpers";
 import { type Actor, InvalidInputError, NotFoundError, type Transaction } from "./types";
+
+const POSITION_KEY_RE = /^[A-Za-z][0-9A-Za-z]{1,255}$/;
+
+function isValidPositionKey(position: string): boolean {
+	if (!POSITION_KEY_RE.test(position)) {
+		return false;
+	}
+	try {
+		generateKeyBetween(position, null);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function assertValidPosition(position: string) {
+	if (!isValidPositionKey(position)) {
+		throw new InvalidInputError("position", "must be a valid fractional-indexing key");
+	}
+}
 
 async function findStage(tx: Transaction, workspaceId: string, stageId: string) {
 	const [found] = await tx
@@ -23,15 +44,20 @@ export async function moveDealToStage(
 		workspaceId,
 		dealId,
 		stageId,
+		position,
 	}: {
 		workspaceId: string;
 		dealId: string;
 		stageId: string;
+		position?: string;
 	}
 ) {
 	checkId("organization", workspaceId, "workspaceId");
 	checkId("deal", dealId, "dealId");
 	checkId("stage", stageId, "stageId");
+	if (position !== undefined) {
+		assertValidPosition(position);
+	}
 	const member = await can(tx, actor, { deal: ["update"] }, workspaceId);
 	const match = and(eq(deal.id, dealId), eq(deal.workspaceId, workspaceId));
 	const [current] = await tx.select().from(deal).where(match).for("update");
@@ -42,22 +68,39 @@ export async function moveDealToStage(
 	if (target.pipelineId !== current.pipelineId) {
 		throw new InvalidInputError("stageId", "stage is not in the deal's pipeline");
 	}
-	if (current.stageId === stageId) {
+	const stageChanged = current.stageId !== stageId;
+	if (!stageChanged && (position === undefined || position === current.position)) {
 		return { deal: current };
 	}
-	const [updated] = await tx.update(deal).set({ stageId, updatedAt: sql`clock_timestamp()` }).where(match).returning();
+	let nextPosition = position;
+	if (nextPosition === undefined) {
+		const [last] = await tx
+			.select({ position: deal.position })
+			.from(deal)
+			.where(and(eq(deal.workspaceId, workspaceId), eq(deal.stageId, stageId)))
+			.orderBy(sql`${deal.position} COLLATE "C" DESC`, desc(deal.id))
+			.limit(1);
+		nextPosition = generateKeyBetween(last?.position ?? null, null);
+	}
+	const [updated] = await tx
+		.update(deal)
+		.set({ stageId, position: nextPosition, updatedAt: sql`clock_timestamp()` })
+		.where(match)
+		.returning();
 	if (!updated) {
 		throw new NotFoundError("deal");
 	}
-	await tx.insert(auditRow).values({
-		id: newId("auditRow"),
-		workspaceId,
-		action: "deal.stage_changed",
-		recordId: dealId,
-		changes: { stageId: { from: current.stageId, to: stageId } },
-		actorKind: actor.kind,
-		...auditActor(actor, member),
-	});
+	if (stageChanged) {
+		await tx.insert(auditRow).values({
+			id: newId("auditRow"),
+			workspaceId,
+			action: "deal.stage_changed",
+			recordId: dealId,
+			changes: { stageId: { from: current.stageId, to: stageId } },
+			actorKind: actor.kind,
+			...auditActor(actor, member),
+		});
+	}
 	return { deal: updated };
 }
 

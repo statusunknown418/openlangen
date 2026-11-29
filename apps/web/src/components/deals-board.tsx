@@ -1,10 +1,17 @@
 import {
 	type Announcements,
+	type CollisionDetection,
 	DndContext,
 	type DragEndEvent,
+	type DragMoveEvent,
+	type DragOverEvent,
 	DragOverlay,
 	type DragStartEvent,
+	type DropAnimation,
+	defaultDropAnimationSideEffects,
 	PointerSensor,
+	pointerWithin,
+	rectIntersection,
 	useDraggable,
 	useDroppable,
 	useSensor,
@@ -12,11 +19,13 @@ import {
 } from "@dnd-kit/core";
 import { useQuery, useZero } from "@rocicorp/zero/react";
 import { useHydrated } from "@tanstack/react-router";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { generateKeyBetween } from "fractional-indexing";
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toastManager } from "@/components/ui/toast";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatMoney, formatStageTotals, resolveLocale } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { mutators } from "@/zero/mutators";
@@ -25,6 +34,37 @@ import { dealsModuleLabel, queries } from "@/zero/queries";
 const SKELETON_DELAY_MS = 100;
 const SKELETON_COLUMNS = ["col-1", "col-2", "col-3", "col-4", "col-5"] as const;
 const MOVE_FALLBACK_ERROR = "You don't have permission to move deals in this workspace.";
+
+const DROP_ANIMATION: DropAnimation = {
+	duration: 180,
+	easing: "cubic-bezier(0.2, 0, 0, 1)",
+	sideEffects: defaultDropAnimationSideEffects({
+		styles: {
+			active: {
+				opacity: "0",
+			},
+		},
+	}),
+};
+
+const boardCollisionDetection: CollisionDetection = (args) => {
+	const pointerCollisions = pointerWithin(args);
+	if (pointerCollisions.length > 0) {
+		return pointerCollisions;
+	}
+	return rectIntersection(args);
+};
+
+interface PendingMove {
+	position: string;
+	stageId: string;
+	token: number;
+}
+
+interface DropTarget {
+	index: number;
+	stageId: string;
+}
 
 async function reportMoveFailure(serverResult: Promise<{ type: string; error?: { message?: string } }>) {
 	try {
@@ -40,15 +80,17 @@ async function reportMoveFailure(serverResult: Promise<{ type: string; error?: {
 	}
 }
 
-interface DealCardRow {
+export interface DealCardRow {
 	amount: number;
+	createdAt: number;
 	currency: string;
 	id: string;
 	name: string;
+	position: string;
 	stageId: string;
 }
 
-interface StageColumnRow {
+export interface StageColumnRow {
 	deals: readonly DealCardRow[];
 	id: string;
 	isMeetingStage: boolean;
@@ -56,16 +98,165 @@ interface StageColumnRow {
 	position: string;
 }
 
+function compareDeals(a: DealCardRow, b: DealCardRow): number {
+	if (a.position < b.position) {
+		return -1;
+	}
+	if (a.position > b.position) {
+		return 1;
+	}
+	if (a.id < b.id) {
+		return -1;
+	}
+	if (a.id > b.id) {
+		return 1;
+	}
+	return 0;
+}
+
+export function computeDealPosition(deals: readonly Pick<DealCardRow, "position">[], targetIndex: number): string {
+	const clamped = Math.max(0, Math.min(targetIndex, deals.length));
+	const before = deals[clamped - 1]?.position ?? null;
+	const after = deals[clamped]?.position ?? null;
+	if (before !== null && after !== null && before >= after) {
+		for (let i = clamped + 1; i < deals.length; i += 1) {
+			const candidate = deals[i]?.position;
+			if (candidate !== undefined && candidate > before) {
+				return generateKeyBetween(before, candidate);
+			}
+		}
+		return generateKeyBetween(before, null);
+	}
+	return generateKeyBetween(before, after);
+}
+
+export function findDropIndex(
+	deals: readonly Pick<DealCardRow, "id">[],
+	pointerY: number | null,
+	getCardRect: (dealId: string) => DOMRect | null
+): number {
+	if (pointerY === null || deals.length === 0) {
+		return deals.length;
+	}
+	for (let i = 0; i < deals.length; i += 1) {
+		const deal = deals[i];
+		if (!deal) {
+			continue;
+		}
+		const rect = getCardRect(deal.id);
+		if (!rect || rect.height === 0) {
+			continue;
+		}
+		if (pointerY < rect.top + rect.height / 2) {
+			return i;
+		}
+	}
+	return deals.length;
+}
+
+export function isNoOpDrop(
+	activeDeal: Pick<DealCardRow, "id" | "stageId">,
+	targetStage: StageColumnRow,
+	slotIndex: number
+): boolean {
+	if (activeDeal.stageId !== targetStage.id) {
+		return false;
+	}
+	const activeIndex = targetStage.deals.findIndex((deal) => deal.id === activeDeal.id);
+	return activeIndex >= 0 && (slotIndex === activeIndex || slotIndex === activeIndex + 1);
+}
+
+function getDragPointerY(
+	originY: number | null,
+	deltaY: number,
+	translatedRect: { top: number; height: number } | null
+): number | null {
+	if (originY !== null) {
+		return originY + deltaY;
+	}
+	if (translatedRect) {
+		return translatedRect.top + translatedRect.height / 2;
+	}
+	return null;
+}
+
+export function applyPendingMoves(
+	stages: readonly StageColumnRow[],
+	pendingMoves: Readonly<Record<string, { position: string; stageId: string }>>
+): readonly StageColumnRow[] {
+	if (Object.keys(pendingMoves).length === 0) {
+		return stages;
+	}
+
+	const stageIds = new Set(stages.map((stage) => stage.id));
+	const movedDealsByTarget = new Map<string, DealCardRow[]>();
+	const movedDealIds = new Set<string>();
+
+	for (const stage of stages) {
+		for (const deal of stage.deals) {
+			const pending = pendingMoves[deal.id];
+			if (
+				!(pending && stageIds.has(pending.stageId)) ||
+				(pending.stageId === stage.id && pending.position === deal.position)
+			) {
+				continue;
+			}
+			movedDealIds.add(deal.id);
+			const bucket = movedDealsByTarget.get(pending.stageId) ?? [];
+			bucket.push({ ...deal, position: pending.position, stageId: pending.stageId });
+			movedDealsByTarget.set(pending.stageId, bucket);
+		}
+	}
+
+	if (movedDealIds.size === 0) {
+		return stages;
+	}
+
+	return stages.map((stage) => {
+		const incoming = movedDealsByTarget.get(stage.id);
+		const hadOutgoing = stage.deals.some((deal) => movedDealIds.has(deal.id));
+		if (!(incoming || hadOutgoing)) {
+			return stage;
+		}
+		const remaining = hadOutgoing ? stage.deals.filter((deal) => !movedDealIds.has(deal.id)) : stage.deals;
+		const deals = incoming ? [...remaining, ...incoming].sort(compareDeals) : remaining;
+		return { ...stage, deals };
+	});
+}
+
+function DropIndicator({ edge }: { edge: "top" | "bottom" | "empty" }) {
+	return (
+		<div
+			aria-hidden="true"
+			className={cn(
+				"pointer-events-none z-10 flex items-center",
+				edge === "empty" ? "relative h-2 w-full" : "absolute inset-x-0",
+				edge === "top" && "-top-1 -translate-y-1/2",
+				edge === "bottom" && "-bottom-1 translate-y-1/2"
+			)}
+			data-drop-indicator={edge}
+		>
+			<span className="size-2 shrink-0 rounded-full bg-info forced-colors:bg-[Highlight]" />
+			<span className="h-0.5 flex-1 bg-info forced-colors:bg-[Highlight]" />
+			<span className="size-2 shrink-0 rounded-full bg-info forced-colors:bg-[Highlight]" />
+		</div>
+	);
+}
+
 function DealCard({
 	deal,
 	formattedAmount,
 	isDraggingOverlay = false,
-	onMoveByOffset,
+	onMoveByStageOffset,
+	onReorderInStage,
+	registerCardNode,
 }: {
 	deal: DealCardRow;
 	formattedAmount: string;
 	isDraggingOverlay?: boolean;
-	onMoveByOffset?: (deal: DealCardRow, delta: -1 | 1) => void;
+	onMoveByStageOffset?: (deal: DealCardRow, delta: -1 | 1) => void;
+	onReorderInStage?: (deal: DealCardRow, delta: -1 | 1) => void;
+	registerCardNode?: (dealId: string, node: HTMLButtonElement | null) => void;
 }) {
 	const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
 		id: deal.id,
@@ -73,20 +264,34 @@ function DealCard({
 		data: { deal },
 	});
 
+	const handleRef = useCallback(
+		(node: HTMLButtonElement | null) => {
+			setNodeRef(node);
+			registerCardNode?.(deal.id, node);
+		},
+		[deal.id, registerCardNode, setNodeRef]
+	);
+
 	const handleKeyDown = useCallback(
 		(event: KeyboardEvent<HTMLButtonElement>) => {
-			if (!(onMoveByOffset && event.shiftKey)) {
+			if (!event.shiftKey) {
 				return;
 			}
-			if (event.key === "ArrowLeft") {
+			if (event.key === "ArrowLeft" && onMoveByStageOffset) {
 				event.preventDefault();
-				onMoveByOffset(deal, -1);
-			} else if (event.key === "ArrowRight") {
+				onMoveByStageOffset(deal, -1);
+			} else if (event.key === "ArrowRight" && onMoveByStageOffset) {
 				event.preventDefault();
-				onMoveByOffset(deal, 1);
+				onMoveByStageOffset(deal, 1);
+			} else if (event.key === "ArrowUp" && onReorderInStage) {
+				event.preventDefault();
+				onReorderInStage(deal, -1);
+			} else if (event.key === "ArrowDown" && onReorderInStage) {
+				event.preventDefault();
+				onReorderInStage(deal, 1);
 			}
 		},
-		[deal, onMoveByOffset]
+		[deal, onMoveByStageOffset, onReorderInStage]
 	);
 
 	// Omit redundant role/tabIndex from dnd-kit attributes on native <button>.
@@ -96,16 +301,16 @@ function DealCard({
 		<button
 			{...(isDraggingOverlay ? {} : ariaAttrs)}
 			{...(isDraggingOverlay ? {} : listeners)}
-			aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight"
+			aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
 			aria-label={`${deal.name}, ${formattedAmount}`}
 			className={cn(
-				"flex w-full cursor-grab flex-col gap-1.5 rounded-lg border border-border bg-card p-3 text-left shadow-xs transition-[box-shadow,border-color,opacity] hover:border-ring/50 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 active:cursor-grabbing",
+				"flex w-full cursor-grab select-none flex-col gap-1.5 rounded-lg border border-border bg-card p-3 text-left shadow-xs transition-[box-shadow,border-color] hover:border-ring/50 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 active:cursor-grabbing",
 				isDragging && !isDraggingOverlay && "opacity-40",
 				isDraggingOverlay && "cursor-grabbing shadow-md ring-2 ring-ring"
 			)}
 			data-deal-id={isDraggingOverlay ? undefined : deal.id}
 			onKeyDown={isDraggingOverlay ? undefined : handleKeyDown}
-			ref={isDraggingOverlay ? undefined : setNodeRef}
+			ref={isDraggingOverlay ? undefined : handleRef}
 			type="button"
 		>
 			<span className="truncate font-medium text-card-foreground text-sm">{deal.name}</span>
@@ -116,16 +321,27 @@ function DealCard({
 
 function StageColumn({
 	defaultCurrency,
+	dropIndicatorIndex,
 	locale,
-	onMoveByOffset,
+	onListScroll,
+	onMoveByStageOffset,
+	onReorderInStage,
+	registerCardNode,
 	stage,
 }: {
 	defaultCurrency: string;
+	dropIndicatorIndex: number | null;
 	locale: string;
-	onMoveByOffset: (deal: DealCardRow, delta: -1 | 1) => void;
+	onListScroll: (stageId: string) => void;
+	onMoveByStageOffset: (deal: DealCardRow, delta: -1 | 1) => void;
+	onReorderInStage: (deal: DealCardRow, delta: -1 | 1) => void;
+	registerCardNode: (dealId: string, node: HTMLButtonElement | null) => void;
 	stage: StageColumnRow;
 }) {
 	const { isOver, setNodeRef } = useDroppable({ id: stage.id });
+	const handleScroll = useCallback(() => {
+		onListScroll(stage.id);
+	}, [onListScroll, stage.id]);
 	const count = stage.deals.length;
 	const dealsText = `${count} ${count === 1 ? "deal" : "deals"}`;
 	const regionLabel = stage.isMeetingStage ? `${stage.name}, Meeting, ${dealsText}` : `${stage.name}, ${dealsText}`;
@@ -154,14 +370,23 @@ function StageColumn({
 				</div>
 				<p className="min-h-4 truncate font-mono text-muted-foreground text-xs tabular-nums">{totals || "\u00A0"}</p>
 			</header>
-			<div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain p-2.5">
-				{stage.deals.map((deal) => (
-					<DealCard
-						deal={deal}
-						formattedAmount={formatMoney(deal.amount, deal.currency, locale)}
-						key={deal.id}
-						onMoveByOffset={onMoveByOffset}
-					/>
+			<div
+				className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain p-2.5 pb-3"
+				onScroll={handleScroll}
+			>
+				{count === 0 && dropIndicatorIndex === 0 ? <DropIndicator edge="empty" /> : null}
+				{stage.deals.map((deal, index) => (
+					<div className="relative" key={deal.id}>
+						{dropIndicatorIndex === index ? <DropIndicator edge="top" /> : null}
+						<DealCard
+							deal={deal}
+							formattedAmount={formatMoney(deal.amount, deal.currency, locale)}
+							onMoveByStageOffset={onMoveByStageOffset}
+							onReorderInStage={onReorderInStage}
+							registerCardNode={registerCardNode}
+						/>
+						{index === count - 1 && dropIndicatorIndex === count ? <DropIndicator edge="bottom" /> : null}
+					</div>
 				))}
 			</div>
 		</section>
@@ -206,7 +431,28 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 
 	const [showSkeleton, setShowSkeleton] = useState(false);
 	const [activeDealId, setActiveDealId] = useState<string | null>(null);
+	const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
 	const [announcement, setAnnouncement] = useState("");
+	const [pendingMoves, setPendingMoves] = useState<Record<string, PendingMove>>({});
+	const moveTokenRef = useRef(0);
+	const cardNodesRef = useRef(new Map<string, HTMLButtonElement>());
+	const dragOriginYRef = useRef<number | null>(null);
+	const lastPointerYRef = useRef<number | null>(null);
+	const lastOverStageIdRef = useRef<string | null>(null);
+	const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+
+	const registerCardNode = useCallback((dealId: string, node: HTMLButtonElement | null) => {
+		if (node) {
+			cardNodesRef.current.set(dealId, node);
+		} else {
+			cardNodesRef.current.delete(dealId);
+		}
+	}, []);
+
+	const getCardRect = useCallback(
+		(dealId: string): DOMRect | null => cardNodesRef.current.get(dealId)?.getBoundingClientRect() ?? null,
+		[]
+	);
 
 	// Only show column skeletons if initial sync takes longer than 100 ms.
 	useEffect(() => {
@@ -218,7 +464,45 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 		return () => window.clearTimeout(timer);
 	}, [pipeline, pipelineResult.type]);
 
-	const stages: readonly StageColumnRow[] = pipeline?.stages ?? [];
+	const rawStages: readonly StageColumnRow[] = pipeline?.stages ?? [];
+
+	// Clear optimistic entries once Zero's synced query catches up (or the deal disappears).
+	useEffect(() => {
+		const rawDealById = new Map<string, { position: string; stageId: string }>();
+		for (const stage of rawStages) {
+			for (const deal of stage.deals) {
+				rawDealById.set(deal.id, { position: deal.position, stageId: stage.id });
+			}
+		}
+		setPendingMoves((prev) => {
+			if (Object.keys(prev).length === 0) {
+				return prev;
+			}
+			let changed = false;
+			const next: Record<string, PendingMove> = {};
+			for (const [dealId, pending] of Object.entries(prev)) {
+				const current = rawDealById.get(dealId);
+				if (current === undefined || (current.stageId === pending.stageId && current.position === pending.position)) {
+					changed = true;
+				} else {
+					next[dealId] = pending;
+				}
+			}
+			return changed ? next : prev;
+		});
+	}, [rawStages]);
+
+	const stages = useMemo(() => applyPendingMoves(rawStages, pendingMoves), [rawStages, pendingMoves]);
+
+	const clearPendingMove = useCallback((dealId: string, token: number) => {
+		setPendingMoves((prev) => {
+			if (prev[dealId]?.token !== token) {
+				return prev;
+			}
+			const { [dealId]: _, ...rest } = prev;
+			return rest;
+		});
+	}, []);
 
 	const { dealsById, stageById } = useMemo(() => {
 		const dMap = new Map<string, DealCardRow>();
@@ -239,31 +523,57 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 	);
 
 	const moveDeal = useCallback(
-		(deal: DealCardRow, targetStage: StageColumnRow, preserveFocus: boolean) => {
-			if (deal.stageId === targetStage.id) {
+		(
+			deal: DealCardRow,
+			targetStage: StageColumnRow,
+			position: string,
+			preserveFocus: boolean,
+			customAnnouncement?: string
+		) => {
+			if (deal.stageId === targetStage.id && deal.position === position) {
 				return;
 			}
-			// Synchronous call: local optimistic update renders in the same frame.
+			// Apply synchronously in the same React batch as dnd-kit's DragEnd so
+			// DragOverlay measures the card in its destination slot instead of flying back.
+			moveTokenRef.current += 1;
+			const token = moveTokenRef.current;
+			setPendingMoves((prev) => ({
+				...prev,
+				[deal.id]: { position, stageId: targetStage.id, token },
+			}));
 			const write = zero.mutate(
 				mutators.deal.moveToStage({
 					workspaceId,
 					dealId: deal.id,
 					stageId: targetStage.id,
+					position,
 				})
 			);
-			setAnnouncement(`Moved ${deal.name} to ${targetStage.name}`);
+			setAnnouncement(customAnnouncement ?? `Moved ${deal.name} to ${targetStage.name}`);
 			if (preserveFocus) {
 				window.requestAnimationFrame(() => {
-					const button = document.querySelector<HTMLButtonElement>(`[data-deal-id="${deal.id}"]`);
-					button?.focus();
+					const button = cardNodesRef.current.get(deal.id);
+					button?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+					button?.focus({ preventScroll: true });
 				});
 			}
-			reportMoveFailure(write.server);
+			write.client
+				.then((result) => {
+					if (result.type === "error") {
+						clearPendingMove(deal.id, token);
+					}
+				})
+				.catch(() => {
+					clearPendingMove(deal.id, token);
+				});
+			reportMoveFailure(write.server).finally(() => {
+				clearPendingMove(deal.id, token);
+			});
 		},
-		[workspaceId, zero]
+		[clearPendingMove, workspaceId, zero]
 	);
 
-	const handleMoveByOffset = useCallback(
+	const handleMoveByStageOffset = useCallback(
 		(deal: DealCardRow, delta: -1 | 1) => {
 			const currentIndex = stages.findIndex((s) => s.id === deal.stageId);
 			if (currentIndex < 0) {
@@ -273,35 +583,131 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 			if (!targetStage) {
 				return;
 			}
-			moveDeal(deal, targetStage, true);
+			const nextPosition = computeDealPosition(targetStage.deals, targetStage.deals.length);
+			moveDeal(deal, targetStage, nextPosition, true);
 		},
 		[moveDeal, stages]
 	);
 
+	const handleReorderInStage = useCallback(
+		(deal: DealCardRow, delta: -1 | 1) => {
+			const currentStage = stageById.get(deal.stageId);
+			if (!currentStage) {
+				return;
+			}
+			const currentIndex = currentStage.deals.findIndex((d) => d.id === deal.id);
+			if (currentIndex < 0) {
+				return;
+			}
+			const newIndex = currentIndex + delta;
+			if (newIndex < 0 || newIndex >= currentStage.deals.length) {
+				return;
+			}
+			const targetSlotIndex = delta === -1 ? currentIndex - 1 : currentIndex + 2;
+			const nextPosition = computeDealPosition(currentStage.deals, targetSlotIndex);
+			const nextRank = newIndex + 1;
+			moveDeal(
+				deal,
+				currentStage,
+				nextPosition,
+				true,
+				`Moved ${deal.name} to position ${nextRank} of ${currentStage.deals.length} in ${currentStage.name}`
+			);
+		},
+		[moveDeal, stageById]
+	);
+
+	const resolveDropTarget = useCallback(
+		(dealId: string, overStageId: string | null, pointerY: number | null): DropTarget | null => {
+			if (!overStageId) {
+				return null;
+			}
+			const activeDeal = dealsById.get(dealId);
+			const targetStage = stageById.get(overStageId);
+			if (!(activeDeal && targetStage)) {
+				return null;
+			}
+			const slotIndex = findDropIndex(targetStage.deals, pointerY, getCardRect);
+			if (isNoOpDrop(activeDeal, targetStage, slotIndex)) {
+				return null;
+			}
+			return { index: slotIndex, stageId: targetStage.id };
+		},
+		[dealsById, getCardRect, stageById]
+	);
+
+	const updateDropTarget = useCallback((next: DropTarget | null) => {
+		setDropTarget((prev) => {
+			if (prev?.stageId === next?.stageId && prev?.index === next?.index) {
+				return prev;
+			}
+			return next;
+		});
+	}, []);
+
+	const handleListScroll = useCallback(
+		(stageId: string) => {
+			if (!(activeDealId && lastOverStageIdRef.current === stageId)) {
+				return;
+			}
+			updateDropTarget(resolveDropTarget(activeDealId, stageId, lastPointerYRef.current));
+		},
+		[activeDealId, resolveDropTarget, updateDropTarget]
+	);
+
 	const handleDragStart = useCallback((event: DragStartEvent) => {
+		const activator = event.activatorEvent;
+		dragOriginYRef.current =
+			activator && "clientY" in activator && typeof activator.clientY === "number" ? activator.clientY : null;
+		lastPointerYRef.current = dragOriginYRef.current;
+		lastOverStageIdRef.current = null;
 		setActiveDealId(String(event.active.id));
+		setDropTarget(null);
+	}, []);
+
+	const handleDragUpdate = useCallback(
+		(event: DragMoveEvent | DragOverEvent) => {
+			const overStageId = event.over ? String(event.over.id) : null;
+			const pointerY = getDragPointerY(dragOriginYRef.current, event.delta.y, event.active.rect.current.translated);
+			lastOverStageIdRef.current = overStageId;
+			lastPointerYRef.current = pointerY;
+			updateDropTarget(resolveDropTarget(String(event.active.id), overStageId, pointerY));
+		},
+		[resolveDropTarget, updateDropTarget]
+	);
+
+	const clearDragState = useCallback(() => {
+		dragOriginYRef.current = null;
+		lastPointerYRef.current = null;
+		lastOverStageIdRef.current = null;
+		setActiveDealId(null);
+		setDropTarget(null);
 	}, []);
 
 	const handleDragEnd = useCallback(
 		(event: DragEndEvent) => {
-			setActiveDealId(null);
-			const { active, over } = event;
-			if (!over) {
-				return;
-			}
+			const { active, over, delta } = event;
+			const overStageId = over ? String(over.id) : null;
+			const pointerY = getDragPointerY(dragOriginYRef.current, delta.y, active.rect.current.translated);
 			const deal = dealsById.get(String(active.id));
-			const targetStage = stageById.get(String(over.id));
-			if (!(deal && targetStage)) {
+			const resolved = resolveDropTarget(String(active.id), overStageId, pointerY);
+			clearDragState();
+			if (!(deal && resolved)) {
 				return;
 			}
-			moveDeal(deal, targetStage, false);
+			const targetStage = stageById.get(resolved.stageId);
+			if (!targetStage) {
+				return;
+			}
+			const nextPosition = computeDealPosition(targetStage.deals, resolved.index);
+			const isSameStage = deal.stageId === targetStage.id;
+			const finalAnnouncement = isSameStage
+				? `Reordered ${deal.name} in ${targetStage.name}`
+				: `Moved ${deal.name} to ${targetStage.name}`;
+			moveDeal(deal, targetStage, nextPosition, false, finalAnnouncement);
 		},
-		[dealsById, moveDeal, stageById]
+		[clearDragState, dealsById, moveDeal, resolveDropTarget, stageById]
 	);
-
-	const handleDragCancel = useCallback(() => {
-		setActiveDealId(null);
-	}, []);
 
 	const dndAnnouncements = useMemo<Announcements>(
 		() => ({
@@ -320,7 +726,9 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 				const deal = dealsById.get(String(active.id));
 				const stage = over ? stageById.get(String(over.id)) : undefined;
 				if (deal && stage) {
-					return `Moved ${deal.name} to ${stage.name}.`;
+					return deal.stageId === stage.id
+						? `Dropped ${deal.name} in ${stage.name}.`
+						: `Moved ${deal.name} to ${stage.name}.`;
 				}
 				return deal ? `${deal.name} was dropped.` : "Deal dropped.";
 			},
@@ -335,7 +743,12 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 	const activeDeal = activeDealId ? dealsById.get(activeDealId) : undefined;
 
 	return (
-		<main className="flex h-svh min-w-0 flex-1 flex-col overflow-hidden">
+		<main
+			className={cn(
+				"flex h-svh min-w-0 flex-1 flex-col overflow-hidden",
+				activeDealId && "cursor-grabbing [&_*]:cursor-grabbing"
+			)}
+		>
 			<header className="flex shrink-0 items-center gap-3 border-border/60 border-b px-4 py-3">
 				<SidebarTrigger />
 				<h1 className="truncate font-semibold text-base tracking-tight">{dealsLabel}</h1>
@@ -351,8 +764,11 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 			{pipeline ? (
 				<DndContext
 					accessibility={{ announcements: dndAnnouncements }}
-					onDragCancel={handleDragCancel}
+					collisionDetection={boardCollisionDetection}
+					onDragCancel={clearDragState}
 					onDragEnd={handleDragEnd}
+					onDragMove={handleDragUpdate}
+					onDragOver={handleDragUpdate}
 					onDragStart={handleDragStart}
 					sensors={sensors}
 				>
@@ -360,14 +776,18 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 						{stages.map((stage) => (
 							<StageColumn
 								defaultCurrency={defaultCurrency}
+								dropIndicatorIndex={dropTarget?.stageId === stage.id ? dropTarget.index : null}
 								key={stage.id}
 								locale={locale}
-								onMoveByOffset={handleMoveByOffset}
+								onListScroll={handleListScroll}
+								onMoveByStageOffset={handleMoveByStageOffset}
+								onReorderInStage={handleReorderInStage}
+								registerCardNode={registerCardNode}
 								stage={stage}
 							/>
 						))}
 					</div>
-					<DragOverlay>
+					<DragOverlay dropAnimation={reducedMotion ? null : DROP_ANIMATION}>
 						{activeDeal ? (
 							<DealCard
 								deal={activeDeal}

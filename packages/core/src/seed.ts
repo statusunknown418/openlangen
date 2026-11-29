@@ -89,16 +89,24 @@ export async function seedWorkspace(tx: Transaction, workspaceId: string): Promi
 	});
 	await tx.insert(stage).values(stages.map(({ row }) => row));
 	await tx.insert(deal).values(
-		stages.flatMap(({ row, deals }) =>
-			deals.map(({ name, amount, result, currency }) => ({
-				workspaceId,
-				pipelineId,
-				stageId: row.id,
-				name,
-				result,
-				currency: currency ?? target.currency,
-				amount: amount * minorUnitsPerMajor(currency ?? target.currency),
-			}))
-		)
+		stages.flatMap(({ row, deals }) => {
+			const dealPositions = generateNKeysBetween(null, null, deals.length);
+			return deals.map(({ name, amount, result, currency }, index) => {
+				const position = dealPositions[index];
+				if (!position) {
+					throw new Error(`Missing position key for deal ${index} in stage ${row.name}`);
+				}
+				return {
+					workspaceId,
+					pipelineId,
+					stageId: row.id,
+					position,
+					name,
+					result,
+					currency: currency ?? target.currency,
+					amount: amount * minorUnitsPerMajor(currency ?? target.currency),
+				};
+			});
+		})
 	);
 }

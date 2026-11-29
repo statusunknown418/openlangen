@@ -65,6 +65,7 @@ const deal = table("deal")
 		pipelineId: string().from("pipeline_id"),
 		stageId: string().from("stage_id"),
 		name: string(),
+		position: string(),
 		amount: number(),
 		currency: string(),
 		result: enumeration<"won" | "lost">().optional(),
