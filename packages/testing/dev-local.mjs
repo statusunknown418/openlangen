@@ -1,8 +1,11 @@
 import { fileURLToPath } from "node:url";
 import { $, sleep, spawn, which } from "bun";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const MIGRATIONS_FOLDER = `${ROOT}/packages/db/src/migrations`;
 const COMPOSE_FILE = `${ROOT}/compose.dev.yaml`;
 const DEV_DB_URL = "postgres://postgres:postgres@127.0.0.1:54328/openlangen";
 const DEV_ZERO_URL = "http://localhost:4848";
@@ -98,11 +101,13 @@ async function startPostgres() {
 
 async function runMigrations() {
 	console.log("2/4 Running Drizzle migrations (creates zero_app publication)...");
-	await $`bun run db:migrate`.cwd(ROOT).env({
-		...process.env,
-		DATABASE_URL: DEV_DB_URL,
-		DATABASE_DIRECT: DEV_DB_URL,
-	});
+	const client = new Client({ connectionString: DEV_DB_URL });
+	await client.connect();
+	try {
+		await migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER });
+	} finally {
+		await client.end();
+	}
 }
 
 async function startZeroCache() {
