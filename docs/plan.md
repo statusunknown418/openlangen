@@ -134,6 +134,13 @@ Moved out of the MVP:
   - Kyla auto-replies;
   - Code Mode batching.
 - **Post-MVP hosting decision (not a feature):** compare the cost and upkeep of running zero-cache on Fly with [Cloud Zero](https://zero.rocicorp.dev/docs/cloud-zero), Rocicorp's managed service. Use the POC measurements: can a second tab still show a write within 1 second? Stay on Fly unless switching is worthwhile. This decision affects hosted openlangen only, not Kyla's worker or the self-hosted Docker Compose setup.
+- **Post-MVP scheduling decision:** before speccing booking pages, compare the Cal.diy port with [coss.com Scheduling](https://coss.com/docs/scheduling), the hosted scheduling API from the Cal.com team. Port Cal.diy unless switching is worthwhile. Switching would skip the port, but:
+  - it [costs](https://coss.com/pricing) $0.10 per booking, plus $0.99 a month per host beyond those its plan includes (25 on Pro, 100 on Scale);
+  - members would connect their calendars to coss as well, on top of the calendar access their mailbox already gives us;
+  - only its Scale plan ($250/mo) removes coss's name from booking pages and puts our app on the calendar consent screen;
+  - self-hosters would need their own coss key.
+
+  As of Nov 29, 2026, Scheduling is the only coss.com product we'd use: its [acceptable-use policy](https://coss.com/legal/acceptable-use) bans cold outbound (§2), and its [email sub-accounts](https://coss.com/docs/email/subaccounts) send transactional email only.
 - **Post-launch:**
   - the invoicing review;
   - a plugin directory, and third-party plugins in a sandbox;
