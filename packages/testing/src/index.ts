@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { handleRpc } from "@openlangen/api/rpc";
 import { createAuthOptions } from "@openlangen/auth";
 import { createDb, createPool, type Database } from "@openlangen/db";
+import * as authSchema from "@openlangen/db/schema/auth";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
+import { getTableName, isTable } from "drizzle-orm";
 import { inject } from "vitest";
-import type {} from "./global-setup";
+import { toJobsDatabaseUrl } from "./global-setup";
 
 function requireEnv(name: string): string {
 	const value = process.env[name];
@@ -24,6 +26,24 @@ export function getTestDb(): Database {
 		testDb = createDb(createPool({ DATABASE_URL: url, DATABASE_DIRECT: url }));
 	}
 	return testDb;
+}
+
+let jobsTestDb: Database | undefined;
+
+/** Drizzle on this run's database, connected as the restricted `jobs` role. */
+export function getJobsTestDb(): Database {
+	if (!jobsTestDb) {
+		const url = toJobsDatabaseUrl(inject("testDatabaseUrl"));
+		jobsTestDb = createDb(createPool({ DATABASE_URL: url, DATABASE_DIRECT: url }));
+	}
+	return jobsTestDb;
+}
+
+/** Better Auth table names derived from `@openlangen/db/schema/auth`. */
+export function getBetterAuthTableNames(): string[] {
+	return Object.values(authSchema)
+		.filter((value) => isTable(value))
+		.map((table) => getTableName(table));
 }
 
 function createTestAuth() {

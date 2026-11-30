@@ -1,7 +1,6 @@
-import * as authSchema from "@openlangen/db/schema/auth";
-import { getTableName, isTable, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { getTestDb } from "../src";
+import { getBetterAuthTableNames, getTestDb } from "../src";
 
 const ALLOWED_AUTH_COLUMNS: Record<string, string[]> = {
 	organization: ["id", "name", "slug", "logo", "default_currency"],
@@ -32,9 +31,7 @@ it("publishes exactly the allowed app tables and ADR 0013 Better Auth column lis
 		expect(published.get(table)?.slice().sort()).toEqual(columns.slice().sort());
 	}
 
-	const authTableNames = Object.values(authSchema)
-		.filter((value) => isTable(value))
-		.map((table) => getTableName(table));
+	const authTableNames = getBetterAuthTableNames();
 
 	// Verify enumeration actually picked up Better Auth tables including jwks.
 	expect(authTableNames).toContain("jwks");

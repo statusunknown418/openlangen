@@ -1,0 +1,43 @@
+# zero-cache on Fly (spec #7).
+# Secrets live in Fly (`fly secrets set`), never here:
+#   ZERO_UPSTREAM_DB, ZERO_CVR_DB, ZERO_CHANGE_DB, ZERO_ADMIN_PASSWORD
+# Never scale past one machine on the single `zero_data` volume.
+app = "openlangen-zero"
+primary_region = "iad"
+kill_timeout = 300
+
+[build]
+image = "rocicorp/zero:1.11.4"
+
+[env]
+ZERO_REPLICA_FILE = "/data/replica.db"
+ZERO_ENABLE_CRUD_MUTATIONS = "false"
+# Inert while CRUD mutations are off; kept so enabling them cannot open 20 upstream connections.
+ZERO_UPSTREAM_MAX_CONNS = "1"
+ZERO_CVR_MAX_CONNS = "10"
+ZERO_INITIAL_SYNC_TABLE_COPY_WORKERS = "2"
+ZERO_APP_PUBLICATIONS = "zero_app"
+ZERO_QUERY_URL = "https://openlangen.vercel.app/api/zero/query"
+ZERO_MUTATE_URL = "https://openlangen.vercel.app/api/zero/mutate"
+
+[mounts]
+source = "zero_data"
+destination = "/data"
+initial_size = "1gb"
+
+[http_service]
+internal_port = 4848
+force_https = true
+auto_stop_machines = "off"
+min_machines_running = 1
+
+[[http_service.checks]]
+interval = "10s"
+timeout = "5s"
+grace_period = "10m"
+method = "GET"
+path = "/keepalive"
+
+[[vm]]
+size = "shared-cpu-1x"
+memory = "1gb"

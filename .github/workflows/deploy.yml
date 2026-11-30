@@ -1,0 +1,24 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  zero-cache:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-openlangen-zero
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify zero-cache image matches @rocicorp/zero catalog version
+        run: node scripts/check-zero-version.mjs
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy openlangen-zero
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --config packages/infra/fly.toml --remote-only --ha=false --wait-timeout=15m

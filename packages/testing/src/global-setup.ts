@@ -13,6 +13,22 @@ declare module "vitest" {
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL("../../db/src/migrations", import.meta.url));
 
+/** Fixed dev/test-only password for the `jobs` role; never used on PlanetScale. */
+export const DEV_JOBS_PASSWORD = "openlangen-dev-jobs-password";
+
+/** Sets the local/CI dev password on the server-wide `jobs` role. */
+export async function setJobsDevPassword(client: Client): Promise<void> {
+	await client.query(`ALTER ROLE "jobs" WITH PASSWORD ${client.escapeLiteral(DEV_JOBS_PASSWORD)}`);
+}
+
+/** Returns a connection string for the same database, authenticated as the `jobs` role. */
+export function toJobsDatabaseUrl(databaseUrl: string): string {
+	const url = new URL(databaseUrl);
+	url.username = "jobs";
+	url.password = DEV_JOBS_PASSWORD;
+	return url.href;
+}
+
 async function withClient<T>(url: string, run: (client: Client) => Promise<T>): Promise<T> {
 	const client = new Client({ connectionString: url });
 	await client.connect();
@@ -61,6 +77,19 @@ export async function createTestDatabase(serverUrl: string) {
 
 	try {
 		await withClient(url.href, (client) => migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER }));
+		// Passwords stay out of migrations; serialize the server-wide ALTER ROLE on the shared
+		// maintenance database so parallel test suites never hit "tuple concurrently updated".
+		await withClient(serverUrl, async (client) => {
+			await client.query("BEGIN");
+			try {
+				await client.query("SELECT pg_advisory_xact_lock(hashtext('openlangen:jobs_dev_password'))");
+				await setJobsDevPassword(client);
+				await client.query("COMMIT");
+			} catch (err) {
+				await client.query("ROLLBACK");
+				throw err;
+			}
+		});
 	} catch (error) {
 		await drop();
 		throw error;

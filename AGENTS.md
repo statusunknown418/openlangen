@@ -142,6 +142,16 @@ Every UI spec links to this contract.
 
 ---
 
+# Database
+
+- **Explicit `jobs` grants.** Every migration that creates an app table must explicitly grant `SELECT, INSERT, UPDATE, DELETE` on that table by name to `"jobs"` (no `TRUNCATE`, `REFERENCES`, or `TRIGGER`).
+- **Better Auth tables.** Grant `"jobs"` column-level `SELECT` only on the specific Better Auth columns that core functions read (ADR 0013: `member (id, organization_id, user_id, role)` and `organization_role (organization_id, role, permission)`). Never grant at table level and revoke a column.
+- **No default or schema-wide grants.** Never use `ALTER DEFAULT PRIVILEGES` or `ON ALL TABLES IN SCHEMA` for `"jobs"`: Better Auth tables are created by the same migrator in `public`, so either would hand `"jobs"` future auth tables.
+- **Sequences & passwords.** IDs are prefixed cuid2 strings, so `"jobs"` needs no sequence grants; if a migration adds a sequence `"jobs"` needs, grant `USAGE` on it in the same migration. Never put passwords in migrations.
+- **Enforced by CI.** `packages/testing/test/jobs-role.test.ts` fails if any table breaks this rule.
+
+---
+
 ## Agent skills
 
 ### Issue tracker

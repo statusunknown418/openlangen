@@ -3,6 +3,7 @@ import { $, sleep, spawn, which } from "bun";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
+import { setJobsDevPassword } from "./src/global-setup.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const MIGRATIONS_FOLDER = `${ROOT}/packages/db/src/migrations`;
@@ -100,11 +101,12 @@ async function startPostgres() {
 }
 
 async function runMigrations() {
-	console.log("2/4 Running Drizzle migrations (creates zero_app publication)...");
+	console.log("2/4 Running Drizzle migrations (creates zero_app publication and jobs role)...");
 	const client = new Client({ connectionString: DEV_DB_URL });
 	await client.connect();
 	try {
 		await migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER });
+		await setJobsDevPassword(client);
 	} finally {
 		await client.end();
 	}

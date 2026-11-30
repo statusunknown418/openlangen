@@ -31,7 +31,7 @@
     "@orpc/tanstack-query": "^1.16.1",
     "@orpc/zod": "catalog:",
     "@polar-sh/better-auth": "catalog:",
-    "@rocicorp/zero": "1.11.4",
+    "@rocicorp/zero": "catalog:",
     "@tailwindcss/vite": "^4.3.4",
     "@tanstack/react-form": "^1.33.5",
     "@tanstack/react-query": "^5.105.3",
