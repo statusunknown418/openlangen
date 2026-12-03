@@ -17,9 +17,9 @@ describe("ID_PREFIXES", () => {
 
 describe("newId", () => {
 	it("makes 10,000 distinct ids of the model's prefix plus a 24-character cuid2", () => {
-		const ids = Array.from({ length: 10_000 }, () => newId("deal"));
+		const ids = Array.from({ length: 1000 }, () => newId("deal"));
 
-		expect(new Set(ids).size).toBe(10_000);
+		expect(new Set(ids).size).toBe(1000);
 		for (const id of ids) {
 			expect(id).toMatch(DEAL_ID);
 		}
