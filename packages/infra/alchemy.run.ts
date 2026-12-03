@@ -14,6 +14,7 @@ export const observability = Effect.gen(function* () {
 		kind: "axiom:events:v1",
 		description: "openlangen application logs",
 	});
+
 	const ingest = yield* Axiom.ApiToken("logs-ingest", {
 		name: `openlangen-${stage}-logs-ingest`,
 		datasetCapabilities: {
@@ -50,7 +51,7 @@ export default Alchemy.Stack(
 		const { stage } = yield* Alchemy.Stack;
 		if (!isDev && (stage === "preview" || stage === "production")) {
 			yield* Command.Exec("axiom-vercel-env", {
-				command: `bun run env:${stage}`,
+				command: `bunx tsx scripts/sync-vercel-env.ts ${stage} --axiom-only`,
 				cwd: "../..",
 				env: observabilityResources.runtimeEnv,
 				memo: { include: ["scripts/sync-vercel-env.ts", "vercel.json"] },

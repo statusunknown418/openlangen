@@ -22,15 +22,19 @@ const remainingArgs = scriptArgs.slice(VALID_ENVIRONMENTS.has(scriptArgs[0] ?? "
 // values (e.g. `--scope my-team`) forward correctly regardless of argument order.
 const files: string[] = [];
 const passthroughArgs: string[] = [];
+let axiomOnly = false;
 for (const arg of remainingArgs) {
-	if (!arg.startsWith("-") && existsSync(arg)) {
+	if (arg === "--axiom-only") {
+		axiomOnly = true;
+	} else if (!arg.startsWith("-") && existsSync(arg)) {
 		files.push(arg);
 	} else {
 		passthroughArgs.push(arg);
 	}
 }
 const vercelArgs = [...passthroughArgs, ...forwardedArgs];
-const envFiles = files.length > 0 ? files : DEFAULT_FILES;
+const selectedFiles = files.length > 0 ? files : DEFAULT_FILES;
+const envFiles = axiomOnly ? [] : selectedFiles;
 
 const env = new Map<string, string>();
 const undeclaredKeys: string[] = [];
