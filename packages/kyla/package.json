@@ -1,0 +1,26 @@
+{
+  "name": "@openlangen/kyla",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "check-types": "tsc -b",
+    "test": "NODE_ENV=test varlock run --path ../testing/ -- vitest run"
+  },
+  "dependencies": {
+    "@openlangen/core": "workspace:*",
+    "@openlangen/db": "workspace:*",
+    "@openlangen/id": "workspace:*",
+    "@tanstack/ai": "catalog:",
+    "@tanstack/ai-vercel-gateway": "catalog:"
+  },
+  "devDependencies": {
+    "@openlangen/config": "workspace:*",
+    "typescript": "catalog:",
+    "varlock": "catalog:",
+    "vitest": "catalog:"
+  }
+}

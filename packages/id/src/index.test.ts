@@ -41,6 +41,24 @@ describe("isId", () => {
 		expect(isId("user", newId("user"))).toBe(true);
 	});
 
+	it("mints and validates chatRun (run), chatThread (thr), and chatMessage (msg) IDs", () => {
+		const runId = newId("chatRun");
+		const threadId = newId("chatThread");
+		const messageId = newId("chatMessage");
+
+		expect(runId.startsWith("run_")).toBe(true);
+		expect(threadId.startsWith("thr_")).toBe(true);
+		expect(messageId.startsWith("msg_")).toBe(true);
+
+		expect(isId("chatRun", runId)).toBe(true);
+		expect(isId("chatThread", threadId)).toBe(true);
+		expect(isId("chatMessage", messageId)).toBe(true);
+
+		expect(isId("chatThread", runId)).toBe(false);
+		expect(isId("chatMessage", threadId)).toBe(false);
+		expect(isId("chatRun", messageId)).toBe(false);
+	});
+
 	it.each([
 		["a different model's prefix", "org_tz4a98xxat96iws9zmbrgj3a"],
 		["a missing underscore", "usrtz4a98xxat96iws9zmbrgj3a"],

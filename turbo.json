@@ -53,6 +53,7 @@
     }
   },
   "globalEnv": [
+    "AI_GATEWAY_API_KEY",
     "AUTH_EMAIL_FROM",
     "AXIOM_API_KEY",
     "AXIOM_DATASET",
@@ -64,6 +65,7 @@
     "DATABASE_URL",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
+    "KYLA_MODEL",
     "NODE_ENV",
     "POLAR_ACCESS_TOKEN",
     "POLAR_SUCCESS_URL",

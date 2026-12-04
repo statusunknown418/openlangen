@@ -111,3 +111,44 @@ export const auditRow = pgTable(
 		index("audit_row_workspace_record_created_idx").on(t.workspaceId, t.recordId, t.createdAt),
 	]
 );
+
+export type ChatMessagePart = { type: "text"; content: string } | ({ type: string } & Record<string, unknown>);
+
+export const chatThread = pgTable(
+	"chat_thread",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => newId("chatThread")),
+		workspaceId: workspaceId(),
+		// Member's user ID, intentionally without a foreign key to Better Auth's user table.
+		userId: text("user_id").notNull(),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [index("chat_thread_workspace_user_updated_idx").on(t.workspaceId, t.userId, t.updatedAt)]
+);
+
+export const chatMessage = pgTable(
+	"chat_message",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => newId("chatMessage")),
+		threadId: text("thread_id")
+			.notNull()
+			.references(() => chatThread.id, { onDelete: "cascade" }),
+		workspaceId: workspaceId(),
+		role: text("role", { enum: ["user", "assistant"] }).notNull(),
+		parts: jsonb("parts").$type<ChatMessagePart[]>().notNull(),
+		runId: text("run_id"),
+		status: text("status", { enum: ["streaming", "complete", "stopped", "error"] }).notNull(),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [
+		check("chat_message_role_values", sql`${t.role} in ('user', 'assistant')`),
+		check("chat_message_status_values", sql`${t.status} in ('streaming', 'complete', 'stopped', 'error')`),
+		index("chat_message_thread_created_idx").on(t.threadId, t.createdAt),
+	]
+);

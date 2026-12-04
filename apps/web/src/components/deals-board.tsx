@@ -21,6 +21,7 @@ import { useQuery, useZero } from "@rocicorp/zero/react";
 import { useHydrated } from "@tanstack/react-router";
 import { generateKeyBetween } from "fractional-indexing";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { KylaChatPanel } from "@/components/kyla-chat-panel";
 import { Badge } from "@/components/ui/badge";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -745,7 +746,7 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 	return (
 		<main
 			className={cn(
-				"flex h-svh min-w-0 flex-1 flex-col overflow-hidden",
+				"relative flex h-svh min-w-0 flex-1 flex-col overflow-hidden",
 				activeDealId && "cursor-grabbing [&_*]:cursor-grabbing"
 			)}
 		>
@@ -798,6 +799,8 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 					</DragOverlay>
 				</DndContext>
 			) : null}
+
+			<KylaChatPanel workspaceSlug={workspaceSlug} />
 		</main>
 	);
 }

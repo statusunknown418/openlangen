@@ -304,3 +304,20 @@
 		font-family: var(--font-mono);
 	}
 }
+
+@keyframes kyla-popover-enter {
+	from {
+		opacity: 0;
+		scale: 0.96;
+	}
+}
+
+.kyla-popover-open {
+	animation: kyla-popover-enter 160ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.kyla-popover-open {
+		animation: none;
+	}
+}

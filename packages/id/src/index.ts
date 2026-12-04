@@ -56,6 +56,9 @@ export const ID_PREFIXES = {
 	usageRow: "usg",
 	creditLedgerEntry: "crd",
 	job: "job",
+	chatRun: "run",
+	chatThread: "thr",
+	chatMessage: "msg",
 } as const;
 
 export type IdModel = keyof typeof ID_PREFIXES;

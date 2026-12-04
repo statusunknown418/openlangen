@@ -25,6 +25,14 @@ export const relations = {
 		auditRow: {
 			workspace: r.one.organization({ from: r.auditRow.workspaceId, to: r.organization.id }),
 		},
+		chatThread: {
+			workspace: r.one.organization({ from: r.chatThread.workspaceId, to: r.organization.id }),
+			messages: r.many.chatMessage({ from: r.chatThread.id, to: r.chatMessage.threadId }),
+		},
+		chatMessage: {
+			thread: r.one.chatThread({ from: r.chatMessage.threadId, to: r.chatThread.id }),
+			workspace: r.one.organization({ from: r.chatMessage.workspaceId, to: r.organization.id }),
+		},
 	})),
 	...schema.authRelations,
 };
