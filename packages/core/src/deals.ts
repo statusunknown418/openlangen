@@ -70,7 +70,7 @@ export async function moveDealToStage(
 	}
 	const stageChanged = current.stageId !== stageId;
 	if (!stageChanged && (position === undefined || position === current.position)) {
-		return { deal: current };
+		return { deal: current, previousStageId: current.stageId };
 	}
 	let nextPosition = position;
 	if (nextPosition === undefined) {
@@ -101,7 +101,7 @@ export async function moveDealToStage(
 			...auditActor(actor, member),
 		});
 	}
-	return { deal: updated };
+	return { deal: updated, previousStageId: current.stageId };
 }
 
 export async function getPipeline(tx: Transaction, actor: Actor, { workspaceId }: { workspaceId: string }) {

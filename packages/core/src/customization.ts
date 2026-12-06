@@ -48,7 +48,7 @@ export async function renameModule(
 	const [current] = await tx.select().from(labelOverride).where(match).for("update");
 	const previousLabel = current?.label ?? DEFAULT_MODULE_LABELS[moduleKey];
 	if (trimmed === previousLabel) {
-		return { labelOverride: current ?? null };
+		return { labelOverride: current ?? null, previousLabel };
 	}
 
 	const [saved] = current
@@ -79,5 +79,5 @@ export async function renameModule(
 		...auditActor(actor, member),
 	});
 
-	return { labelOverride: saved };
+	return { labelOverride: saved, previousLabel };
 }

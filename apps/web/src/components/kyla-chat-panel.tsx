@@ -1,12 +1,19 @@
 "use client";
 
 import { newId } from "@openlangen/id";
+import {
+	formatKylaToolCallLabel,
+	mergeKylaToolLabelContext,
+	type ToolLabelContext,
+	type ToolLabelResult,
+} from "@openlangen/kyla/labels";
 import { fetchServerSentEvents, type UIMessage } from "@tanstack/ai-client";
 import { useChat } from "@tanstack/ai-react";
-import { ArrowUp, Minus, Sparkles, Square } from "lucide-react";
+import { AlertCircle, ArrowUp, Check, Loader2, Minus, Sparkles, Square } from "lucide-react";
 import {
 	type ChangeEvent,
 	type FormEvent,
+	type ReactElement,
 	type KeyboardEvent as ReactKeyboardEvent,
 	type RefObject,
 	useCallback,
@@ -93,13 +100,101 @@ function deriveThreadTitle(messages: readonly UIMessage[]): string {
 	return "New chat";
 }
 
+function collectToolResultsByCallId(message: UIMessage): Map<string, unknown> {
+	const results = new Map<string, unknown>();
+	for (const part of message.parts) {
+		if (part.type === "tool-result" && typeof part.toolCallId === "string") {
+			results.set(part.toolCallId, part.content);
+		}
+	}
+	return results;
+}
+
+function hasVisibleKylaPart(message: UIMessage): boolean {
+	for (const part of message.parts) {
+		if (part.type === "tool-call") {
+			return true;
+		}
+		if (part.type === "text" && typeof part.content === "string" && part.content.length > 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+function KylaToolStatusIcon({ status }: { status: ToolLabelResult["status"] }) {
+	if (status === "pending") {
+		return <Loader2 aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" />;
+	}
+	if (status === "error") {
+		return <AlertCircle aria-hidden="true" className="size-3 shrink-0 text-destructive" />;
+	}
+	return <Check aria-hidden="true" className="size-3 shrink-0 text-muted-foreground/80" />;
+}
+
+function KylaToolActionLine({ label }: { label: ToolLabelResult }) {
+	const isError = label.status === "error";
+	return (
+		<div
+			className={cn(
+				"flex max-w-[92%] items-center gap-1.5 border-l-2 py-0.5 pl-2.5 text-xs leading-snug",
+				isError ? "border-destructive/40 text-destructive-foreground" : "border-border/80 text-muted-foreground"
+			)}
+			data-tool-status={label.status}
+		>
+			<KylaToolStatusIcon status={label.status} />
+			<span className="min-w-0 break-words">{label.text}</span>
+		</div>
+	);
+}
+
+function KylaReplyMessage({ labelContext, message }: { labelContext: ToolLabelContext; message: UIMessage }) {
+	const toolResultsByCallId = collectToolResultsByCallId(message);
+	const renderedParts: ReactElement[] = [];
+	let textIndex = 0;
+
+	for (const part of message.parts) {
+		if (part.type === "tool-call") {
+			const label = formatKylaToolCallLabel(
+				{
+					name: part.name,
+					state: part.state,
+					arguments: part.arguments,
+					input: part.input,
+					output: part.output ?? toolResultsByCallId.get(part.id),
+				},
+				labelContext
+			);
+			renderedParts.push(<KylaToolActionLine key={`tool-${part.id}`} label={label} />);
+			continue;
+		}
+		if (part.type === "text" && typeof part.content === "string" && part.content.length > 0) {
+			const key = `text-${textIndex}`;
+			textIndex += 1;
+			renderedParts.push(
+				<div className="max-w-[92%] whitespace-pre-wrap break-words text-foreground text-sm leading-relaxed" key={key}>
+					{part.content}
+				</div>
+			);
+		}
+	}
+
+	if (renderedParts.length === 0) {
+		return null;
+	}
+
+	return <div className="flex flex-col gap-1.5">{renderedParts}</div>;
+}
+
 function KylaMessageList({
 	errorLine,
+	labelContext,
 	logRef,
 	messages,
 	waitingForFirstToken,
 }: {
 	errorLine: string | null;
+	labelContext: ToolLabelContext;
 	logRef: RefObject<HTMLDivElement | null>;
 	messages: readonly UIMessage[];
 	waitingForFirstToken: boolean;
@@ -123,8 +218,8 @@ function KylaMessageList({
 			) : null}
 
 			{messages.map((message) => {
-				const text = extractUiMessageText(message);
 				if (message.role === "user") {
+					const text = extractUiMessageText(message);
 					return (
 						<div
 							className="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-muted px-3.5 py-2 text-foreground text-sm"
@@ -134,17 +229,7 @@ function KylaMessageList({
 						</div>
 					);
 				}
-				if (text.length === 0) {
-					return null;
-				}
-				return (
-					<div
-						className="max-w-[92%] whitespace-pre-wrap break-words text-foreground text-sm leading-relaxed"
-						key={message.id}
-					>
-						{text}
-					</div>
-				);
+				return <KylaReplyMessage key={message.id} labelContext={labelContext} message={message} />;
 			})}
 
 			{waitingForFirstToken ? (
@@ -218,7 +303,13 @@ function KylaComposer({
 	);
 }
 
-function KylaChatPanelInner({ workspaceSlug }: { workspaceSlug: string }) {
+function KylaChatPanelInner({
+	labelContext,
+	workspaceSlug,
+}: {
+	labelContext?: ToolLabelContext;
+	workspaceSlug: string;
+}) {
 	const panelId = useId();
 	const [isOpen, setIsOpen] = useState(false);
 	const [draft, setDraft] = useState("");
@@ -321,7 +412,8 @@ function KylaChatPanelInner({ workspaceSlug }: { workspaceSlug: string }) {
 	// Keep the latest message visible as Kyla streams.
 	const lastMessage = messages.at(-1);
 	const lastMessageLength = lastMessage ? extractUiMessageText(lastMessage).length : 0;
-	const scrollKey = `${messages.length}:${lastMessageLength}:${isLoading}:${Boolean(error)}`;
+	const lastMessagePartsCount = lastMessage ? lastMessage.parts.length : 0;
+	const scrollKey = `${messages.length}:${lastMessagePartsCount}:${lastMessageLength}:${isLoading}:${Boolean(error)}`;
 	useEffect(() => {
 		if (!(isOpen && scrollKey)) {
 			return;
@@ -370,10 +462,14 @@ function KylaChatPanelInner({ workspaceSlug }: { workspaceSlug: string }) {
 		textareaRef.current?.focus();
 	}, [stop]);
 
+	const resolvedLabelContext = useMemo(
+		() => mergeKylaToolLabelContext(messages, labelContext),
+		[labelContext, messages]
+	);
 	const threadTitle = useMemo(() => deriveThreadTitle(messages), [messages]);
 	const errorLine = error ? (forbiddenMessage ?? GENERIC_KYLA_ERROR) : null;
 	const waitingForFirstToken =
-		isLoading && (!lastMessage || lastMessage.role === "user" || extractUiMessageText(lastMessage).length === 0);
+		isLoading && (!lastMessage || lastMessage.role === "user" || !hasVisibleKylaPart(lastMessage));
 
 	return (
 		<>
@@ -401,6 +497,7 @@ function KylaChatPanelInner({ workspaceSlug }: { workspaceSlug: string }) {
 
 					<KylaMessageList
 						errorLine={errorLine}
+						labelContext={resolvedLabelContext}
 						logRef={logRef}
 						messages={messages}
 						waitingForFirstToken={waitingForFirstToken}
@@ -459,6 +556,12 @@ function KylaChatPanelInner({ workspaceSlug }: { workspaceSlug: string }) {
 	);
 }
 
-export function KylaChatPanel({ workspaceSlug }: { workspaceSlug: string }) {
-	return <KylaChatPanelInner key={workspaceSlug} workspaceSlug={workspaceSlug} />;
+export function KylaChatPanel({
+	labelContext,
+	workspaceSlug,
+}: {
+	labelContext?: ToolLabelContext;
+	workspaceSlug: string;
+}) {
+	return <KylaChatPanelInner key={workspaceSlug} labelContext={labelContext} workspaceSlug={workspaceSlug} />;
 }

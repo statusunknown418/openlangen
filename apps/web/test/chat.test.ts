@@ -1,7 +1,10 @@
+import { createPublicApiHandler } from "@openlangen/api/public";
+import { deal } from "@openlangen/db/schema/app";
 import { isId, newId } from "@openlangen/id";
 import {
 	addTestMember,
 	createSignedInUser,
+	createTestApiKey,
 	createTestWorkspace,
 	getTestAuth,
 	getTestDb,
@@ -9,6 +12,7 @@ import {
 } from "@openlangen/testing";
 import type { AnyTextAdapter } from "@tanstack/ai";
 import { fakeText } from "@tanstack/ai/testing";
+import { generateKeyBetween } from "fractional-indexing";
 import { describe, expect, it } from "vitest";
 import { type ChatLog, createChatHandler } from "../src/chat/handler";
 
@@ -441,5 +445,428 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		});
 		expect(stored[1]?.status).toBe("error");
 		expect(spyLog.fields.outcome).toBe("error");
+	});
+
+	it("moves a deal via Kyla with the exact same audit row as the public API except actor fields, persists parts, and records coreMs (exit test 1)", async () => {
+		const owner = await createSignedInUser();
+		const db = getTestDb();
+		const workspaceId = owner.workspace.id;
+
+		const [ownerMember, leadStage, proposalStage] = await Promise.all([
+			db.query.member.findFirst({ where: { organizationId: workspaceId, userId: owner.user.id } }),
+			db.query.stage.findFirst({ where: { workspaceId, name: "Lead" } }),
+			db.query.stage.findFirst({ where: { workspaceId, name: "Proposal" } }),
+		]);
+		if (!(ownerMember && leadStage && proposalStage)) {
+			throw new Error("Expected owner member, Lead stage, and Proposal stage");
+		}
+		const leadDeals = await db.query.deal.findMany({
+			where: { workspaceId, stageId: leadStage.id },
+			orderBy: { name: "asc" },
+		});
+		const [dealX, dealY] = leadDeals;
+		if (!(dealX && dealY)) {
+			throw new Error("Expected at least two deals in Lead");
+		}
+
+		// 1. Move deal X from Lead to Proposal through the public API handler with an API key.
+		const apiKey = await createTestApiKey({ ...owner, access: "read_and_move" });
+		const publicApi = createPublicApiHandler({ auth: getTestAuth(), db });
+		const apiMove = await publicApi(
+			new Request(`http://localhost/api/v1/deals/${dealX.id}/stage`, {
+				method: "POST",
+				headers: { "content-type": "application/json", "x-api-key": apiKey.secret },
+				body: JSON.stringify({ stageId: proposalStage.id }),
+			})
+		);
+		expect(apiMove.status).toBe(200);
+
+		// 2. Move deal Y from Lead to Proposal through Kyla's chat handler.
+		const fake = fakeText();
+		fake.setResponses([
+			{
+				toolCalls: [
+					{
+						name: "move_deal_to_stage",
+						input: { dealId: dealY.id, stageId: proposalStage.id },
+					},
+				],
+			},
+			{ text: `Moved ${dealY.name} to Proposal.` },
+		]);
+
+		const handler = createChatHandler({
+			auth: getTestAuth(),
+			db,
+			kylaModel: makeFakeModelResolver(fake),
+		});
+
+		const threadId = newId("chatThread");
+		const spyLog = createSpyLog();
+		const response = await handler(
+			makeChatRequest(owner.workspace.slug, { threadId, message: `Move ${dealY.name} to Proposal` }, owner.headers),
+			spyLog.log
+		);
+		expect(response.status).toBe(200);
+		const events = await readSseEvents(response);
+
+		// SSE stream includes TOOL_CALL_RESULT with ok: true followed by streamed text.
+		const toolResultEvent = events.find((e) => e.type === "TOOL_CALL_RESULT");
+		expect(toolResultEvent).toBeDefined();
+		const toolOutput = JSON.parse(String(toolResultEvent?.content)) as Record<string, unknown>;
+		expect(toolOutput).toMatchObject({
+			ok: true,
+			dealId: dealY.id,
+			dealName: dealY.name,
+			fromStageId: leadStage.id,
+			fromStageName: "Lead",
+			toStageId: proposalStage.id,
+			toStageName: "Proposal",
+		});
+		const streamedText = events
+			.filter((e) => e.type === "TEXT_MESSAGE_CONTENT")
+			.map((e) => String(e.delta ?? ""))
+			.join("");
+		expect(streamedText).toBe(`Moved ${dealY.name} to Proposal.`);
+
+		// Deal Y is now in Proposal in Postgres.
+		const updatedDealY = await db.query.deal.findFirst({ where: { id: dealY.id } });
+		expect(updatedDealY?.stageId).toBe(proposalStage.id);
+
+		// Stored chat_message.parts persists tool call input & result alongside final text.
+		const storedMessages = await db.query.chatMessage.findMany({
+			where: { threadId },
+			orderBy: { createdAt: "asc" },
+		});
+		expect(storedMessages).toHaveLength(2);
+		const [, assistantMessage] = storedMessages;
+		expect(assistantMessage?.status).toBe("complete");
+		expect(assistantMessage?.runId && isId("chatRun", assistantMessage.runId)).toBe(true);
+		const toolCallPart = assistantMessage?.parts.find((p) => p.type === "tool-call");
+		expect(toolCallPart).toMatchObject({
+			type: "tool-call",
+			name: "move_deal_to_stage",
+			state: "complete",
+			input: { dealId: dealY.id, stageId: proposalStage.id },
+			output: {
+				ok: true,
+				dealId: dealY.id,
+				dealName: dealY.name,
+				fromStageName: "Lead",
+				toStageName: "Proposal",
+			},
+		});
+		expect(assistantMessage?.parts.some((p) => p.type === "tool-result")).toBe(true);
+		expect(
+			assistantMessage?.parts.some((p) => p.type === "text" && p.content === `Moved ${dealY.name} to Proposal.`)
+		).toBe(true);
+
+		// Audit rows for deal X (API) and deal Y (Kyla) match identically except recordId and actor fields.
+		const [apiAudit, kylaAudit] = await Promise.all([
+			db.query.auditRow.findFirst({ where: { workspaceId, recordId: dealX.id } }),
+			db.query.auditRow.findFirst({ where: { workspaceId, recordId: dealY.id } }),
+		]);
+		expect(apiAudit).toMatchObject({
+			workspaceId,
+			action: "deal.stage_changed",
+			recordId: dealX.id,
+			changes: { stageId: { from: leadStage.id, to: proposalStage.id } },
+			actorKind: "api_key",
+			actorId: apiKey.id,
+			onBehalfOfMemberId: null,
+		});
+		expect(kylaAudit).toMatchObject({
+			workspaceId,
+			action: "deal.stage_changed",
+			recordId: dealY.id,
+			changes: apiAudit?.changes,
+			actorKind: "kyla",
+			actorId: assistantMessage?.runId,
+			onBehalfOfMemberId: ownerMember.id,
+		});
+
+		// Wide event records coreMs both at top level and per tool call.
+		expect(typeof spyLog.fields.coreMs).toBe("number");
+		expect((spyLog.fields.kyla as { tool_calls?: unknown[] } | undefined)?.tool_calls).toEqual([
+			{ name: "move_deal_to_stage", ok: true, coreMs: expect.any(Number) },
+		]);
+	});
+
+	it("refuses move_deal_to_stage for a read-only custom role with a plain reason and leaves deals and audit rows untouched (exit test 2)", async () => {
+		const owner = await createSignedInUser();
+		const db = getTestDb();
+		const workspaceId = owner.workspace.id;
+
+		await postToAuth(
+			"/organization/create-role",
+			{ organizationId: workspaceId, role: "deal_reader", permission: { deal: ["read"] } },
+			owner.headers
+		);
+		const reader = await addTestMember(workspaceId, "member");
+		await postToAuth(
+			"/organization/update-member-role",
+			{ organizationId: workspaceId, memberId: reader.member.id, role: "deal_reader" },
+			owner.headers
+		);
+
+		const [acme, proposal] = await Promise.all([
+			db.query.deal.findFirst({ where: { workspaceId, name: "Acme" } }),
+			db.query.stage.findFirst({ where: { workspaceId, name: "Proposal" } }),
+		]);
+		if (!(acme && proposal)) {
+			throw new Error("Expected Acme deal and Proposal stage");
+		}
+
+		const fake = fakeText();
+		fake.setResponses([
+			{ toolCalls: [{ name: "move_deal_to_stage", input: { dealId: acme.id, stageId: proposal.id } }] },
+			{ text: "You don't have permission to move deals in this workspace." },
+		]);
+
+		const handler = createChatHandler({
+			auth: getTestAuth(),
+			db,
+			kylaModel: makeFakeModelResolver(fake),
+		});
+
+		const spyLog = createSpyLog();
+		const response = await handler(
+			makeChatRequest(
+				owner.workspace.slug,
+				{ threadId: newId("chatThread"), message: "Move Acme to Proposal" },
+				reader.headers
+			),
+			spyLog.log
+		);
+		expect(response.status).toBe(200);
+		const events = await readSseEvents(response);
+
+		const toolResultEvent = events.find((e) => e.type === "TOOL_CALL_RESULT");
+		expect(JSON.parse(String(toolResultEvent?.content))).toEqual({
+			ok: false,
+			error: "You don't have permission to move deals in this workspace.",
+		});
+
+		// Deal stage is untouched and zero audit rows were written.
+		const afterDeal = await db.query.deal.findFirst({ where: { id: acme.id } });
+		expect(afterDeal?.stageId).toBe(acme.stageId);
+		expect(await db.query.auditRow.findMany({ where: { workspaceId } })).toEqual([]);
+		expect(typeof spyLog.fields.coreMs).toBe("number");
+		expect((spyLog.fields.kyla as { tool_calls?: unknown[] } | undefined)?.tool_calls).toEqual([
+			{ name: "move_deal_to_stage", ok: false, coreMs: expect.any(Number) },
+		]);
+	});
+
+	it("refuses rename_module for a plain member and succeeds for an admin with a module.renamed audit row", async () => {
+		const owner = await createSignedInUser();
+		const db = getTestDb();
+		const workspaceId = owner.workspace.id;
+		const plainMember = await addTestMember(workspaceId, "member");
+		const admin = await addTestMember(workspaceId, "admin");
+
+		const fake = fakeText();
+		fake.setResponses([
+			{ toolCalls: [{ name: "rename_module", input: { moduleKey: "deals", label: "Projects" } }] },
+			{ text: "Only admins can rename modules." },
+			{ toolCalls: [{ name: "rename_module", input: { moduleKey: "deals", label: "Projects" } }] },
+			{ text: "Renamed Deals to Projects." },
+		]);
+
+		const handler = createChatHandler({
+			auth: getTestAuth(),
+			db,
+			kylaModel: makeFakeModelResolver(fake),
+		});
+
+		// Plain member is refused.
+		const memberResponse = await handler(
+			makeChatRequest(
+				owner.workspace.slug,
+				{ threadId: newId("chatThread"), message: "Rename Deals to Projects" },
+				plainMember.headers
+			)
+		);
+		expect(memberResponse.status).toBe(200);
+		const memberEvents = await readSseEvents(memberResponse);
+		const memberToolResult = memberEvents.find((e) => e.type === "TOOL_CALL_RESULT");
+		expect(JSON.parse(String(memberToolResult?.content))).toEqual({
+			ok: false,
+			error: "Only admins can rename modules. Ask an admin to do it.",
+		});
+		expect(await db.query.labelOverride.findMany({ where: { workspaceId } })).toEqual([]);
+		expect(await db.query.auditRow.findMany({ where: { workspaceId } })).toEqual([]);
+
+		// Admin succeeds and writes label_override + module.renamed audit row with kyla actor fields.
+		const adminThreadId = newId("chatThread");
+		const adminResponse = await handler(
+			makeChatRequest(
+				owner.workspace.slug,
+				{ threadId: adminThreadId, message: "Rename Deals to Projects" },
+				admin.headers
+			)
+		);
+		expect(adminResponse.status).toBe(200);
+		const adminEvents = await readSseEvents(adminResponse);
+		const adminToolResult = adminEvents.find((e) => e.type === "TOOL_CALL_RESULT");
+		expect(JSON.parse(String(adminToolResult?.content))).toEqual({
+			ok: true,
+			moduleKey: "deals",
+			previousLabel: "Deals",
+			newLabel: "Projects",
+		});
+
+		const savedOverride = await db.query.labelOverride.findFirst({ where: { workspaceId, moduleKey: "deals" } });
+		expect(savedOverride?.label).toBe("Projects");
+
+		const storedAdminMessages = await db.query.chatMessage.findMany({
+			where: { threadId: adminThreadId },
+			orderBy: { createdAt: "asc" },
+		});
+		const assistantRunId = storedAdminMessages[1]?.runId;
+		expect(assistantRunId && isId("chatRun", assistantRunId)).toBe(true);
+
+		const audits = await db.query.auditRow.findMany({ where: { workspaceId } });
+		expect(audits).toEqual([
+			expect.objectContaining({
+				action: "module.renamed",
+				recordId: savedOverride?.id,
+				changes: { label: { from: "Deals", to: "Projects" } },
+				actorKind: "kyla",
+				actorId: assistantRunId,
+				onBehalfOfMemberId: admin.member.id,
+			}),
+		]);
+	});
+
+	it("filters find_deals by query and stageId, caps at 20 deals with pipeline stages, guards deal:read, and replays tool history on follow-up turns", async () => {
+		const owner = await createSignedInUser();
+		const db = getTestDb();
+		const workspaceId = owner.workspace.id;
+
+		const [workspacePipeline, proposalStage] = await Promise.all([
+			db.query.pipeline.findFirst({ where: { workspaceId } }),
+			db.query.stage.findFirst({ where: { workspaceId, name: "Proposal" } }),
+		]);
+		if (!(workspacePipeline && proposalStage)) {
+			throw new Error("Expected seeded pipeline and Proposal stage");
+		}
+
+		// Add 15 more deals so workspace has >20 deals total.
+		let position = generateKeyBetween("a9", null);
+		const extraDeals: (typeof deal.$inferInsert)[] = [];
+		for (let i = 0; i < 15; i += 1) {
+			position = generateKeyBetween(position, null);
+			extraDeals.push({
+				id: newId("deal"),
+				workspaceId,
+				pipelineId: workspacePipeline.id,
+				stageId: proposalStage.id,
+				name: `Extra Deal ${i + 1}`,
+				position,
+				amount: 100_000,
+				currency: "USD",
+			});
+		}
+		await db.insert(deal).values(extraDeals);
+
+		// Create a custom role with no deal:read permission.
+		await postToAuth(
+			"/organization/create-role",
+			{ organizationId: workspaceId, role: "no_deals", permission: {} },
+			owner.headers
+		);
+		const restricted = await addTestMember(workspaceId, "member");
+		await postToAuth(
+			"/organization/update-member-role",
+			{ organizationId: workspaceId, memberId: restricted.member.id, role: "no_deals" },
+			owner.headers
+		);
+
+		const followUpSeenRoles: string[] = [];
+		const fake = fakeText();
+		fake.setResponses([
+			{ toolCalls: [{ name: "find_deals", input: { query: "aCmE" } }] },
+			{ text: "Found Acme." },
+			({ request }) => {
+				followUpSeenRoles.push(...request.messages.map((m) => m.role));
+				return { toolCalls: [{ name: "find_deals", input: { stageId: proposalStage.id } }] };
+			},
+			{ text: "Listed Proposal deals." },
+			{ toolCalls: [{ name: "find_deals", input: {} }] },
+			{ text: "Listed up to 20 deals." },
+			{ toolCalls: [{ name: "find_deals", input: {} }] },
+			{ text: "You don't have permission to view deals." },
+		]);
+
+		const handler = createChatHandler({
+			auth: getTestAuth(),
+			db,
+			kylaModel: makeFakeModelResolver(fake),
+		});
+
+		const threadId = newId("chatThread");
+
+		// 1. Case-insensitive query match + pipeline stages + coreMs.
+		const spyLog = createSpyLog();
+		const byQuery = await handler(
+			makeChatRequest(owner.workspace.slug, { threadId, message: "Find acme" }, owner.headers),
+			spyLog.log
+		);
+		const byQueryEvents = await readSseEvents(byQuery);
+		const byQueryOutput = JSON.parse(String(byQueryEvents.find((e) => e.type === "TOOL_CALL_RESULT")?.content)) as {
+			ok: boolean;
+			deals: { name: string; stageName: string }[];
+			stages: { name: string }[];
+		};
+		expect(byQueryOutput.ok).toBe(true);
+		expect(byQueryOutput.deals).toHaveLength(1);
+		expect(byQueryOutput.deals[0]?.name).toBe("Acme");
+		expect(byQueryOutput.stages.length).toBe(5);
+		expect(typeof spyLog.fields.coreMs).toBe("number");
+		expect((spyLog.fields.kyla as { tool_calls?: unknown[] } | undefined)?.tool_calls).toEqual([
+			{ name: "find_deals", ok: true, coreMs: expect.any(Number) },
+		]);
+
+		// 2. Follow-up turn in the same thread filters by stageId AND replays tool-call history cleanly.
+		const byStage = await handler(
+			makeChatRequest(owner.workspace.slug, { threadId, message: "What's in Proposal?" }, owner.headers)
+		);
+		const byStageEvents = await readSseEvents(byStage);
+		const byStageOutput = JSON.parse(String(byStageEvents.find((e) => e.type === "TOOL_CALL_RESULT")?.content)) as {
+			ok: boolean;
+			deals: { stageId: string; stageName: string }[];
+		};
+		expect(byStageOutput.ok).toBe(true);
+		expect(byStageOutput.deals.length).toBeGreaterThan(0);
+		expect(byStageOutput.deals.every((d) => d.stageId === proposalStage.id && d.stageName === "Proposal")).toBe(true);
+		expect(followUpSeenRoles).toEqual(["user", "assistant", "tool", "assistant", "user"]);
+
+		// 3. Unfiltered call caps at 20 deals.
+		const capped = await handler(
+			makeChatRequest(owner.workspace.slug, { threadId: newId("chatThread"), message: "List all deals" }, owner.headers)
+		);
+		const cappedEvents = await readSseEvents(capped);
+		const cappedOutput = JSON.parse(String(cappedEvents.find((e) => e.type === "TOOL_CALL_RESULT")?.content)) as {
+			ok: boolean;
+			deals: unknown[];
+			stages: unknown[];
+		};
+		expect(cappedOutput.ok).toBe(true);
+		expect(cappedOutput.deals).toHaveLength(20);
+		expect(cappedOutput.stages).toHaveLength(5);
+
+		// 4. Member without deal:read is refused.
+		const denied = await handler(
+			makeChatRequest(
+				owner.workspace.slug,
+				{ threadId: newId("chatThread"), message: "List deals" },
+				restricted.headers
+			)
+		);
+		const deniedEvents = await readSseEvents(denied);
+		expect(JSON.parse(String(deniedEvents.find((e) => e.type === "TOOL_CALL_RESULT")?.content))).toEqual({
+			ok: false,
+			error: "You don't have permission to view deals in this workspace.",
+		});
 	});
 });

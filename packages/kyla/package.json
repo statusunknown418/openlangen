@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./labels": "./src/labels.ts"
   },
   "scripts": {
     "build": "tsc -b",
@@ -15,7 +16,9 @@
     "@openlangen/db": "workspace:*",
     "@openlangen/id": "workspace:*",
     "@tanstack/ai": "catalog:",
-    "@tanstack/ai-vercel-gateway": "catalog:"
+    "@tanstack/ai-vercel-gateway": "catalog:",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@openlangen/config": "workspace:*",

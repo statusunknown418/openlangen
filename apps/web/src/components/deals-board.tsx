@@ -742,6 +742,21 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 	);
 
 	const activeDeal = activeDealId ? dealsById.get(activeDealId) : undefined;
+	const kylaLabelContext = useMemo(() => {
+		const dealNames = new Map<string, string>();
+		for (const [id, item] of dealsById) {
+			dealNames.set(id, item.name);
+		}
+		const stageNames = new Map<string, string>();
+		for (const [id, item] of stageById) {
+			stageNames.set(id, item.name);
+		}
+		return {
+			dealNames,
+			stageNames,
+			moduleLabels: { deals: dealsLabel },
+		};
+	}, [dealsById, dealsLabel, stageById]);
 
 	return (
 		<main
@@ -800,7 +815,7 @@ export function DealsBoard({ workspaceId, workspaceSlug }: { workspaceId: string
 				</DndContext>
 			) : null}
 
-			<KylaChatPanel workspaceSlug={workspaceSlug} />
+			<KylaChatPanel labelContext={kylaLabelContext} workspaceSlug={workspaceSlug} />
 		</main>
 	);
 }

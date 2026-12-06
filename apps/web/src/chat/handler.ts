@@ -9,8 +9,10 @@ import {
 	type KylaModelResolver,
 	type KylaModelResult,
 	type KylaToolContext,
+	kylaTools,
 } from "@openlangen/kyla";
 import { type ChatMiddleware, chat, type ModelMessage, toServerSentEventsResponse } from "@tanstack/ai";
+import { ImmediateStrategy, StreamProcessor, type UIMessage, uiMessageToModelMessages } from "@tanstack/ai/client";
 import { and, asc, eq } from "drizzle-orm";
 import { maskEmail } from "evlog/better-auth";
 
@@ -79,34 +81,63 @@ async function parseChatRequest(request: Request): Promise<ParsedChatRequest | {
 	return { threadId, message };
 }
 
-function extractTextFromParts(parts: readonly ChatMessagePart[]): string {
-	let text = "";
+function sanitizePartsForHistory(parts: readonly ChatMessagePart[]): UIMessage["parts"] {
+	const completedToolCallIds = new Set<string>();
 	for (const part of parts) {
-		if (part.type === "text" && typeof part.content === "string") {
-			text += part.content;
+		if (
+			part.type === "tool-result" &&
+			typeof part.toolCallId === "string" &&
+			(part.state === "complete" || part.state === "error")
+		) {
+			completedToolCallIds.add(part.toolCallId);
 		}
 	}
-	return text;
-}
 
-function storedRowsToModelMessages(
-	rows: readonly { role: "user" | "assistant"; parts: ChatMessagePart[]; status: string }[]
-): ModelMessage[] {
-	const messages: ModelMessage[] = [];
-	for (const row of rows) {
-		const text = extractTextFromParts(row.parts);
-		if (row.role === "user") {
-			if (text.length > 0) {
-				messages.push({ role: "user", content: text });
+	const kept: ChatMessagePart[] = [];
+	for (const part of parts) {
+		if (part.type === "tool-call") {
+			if (typeof part.id === "string" && completedToolCallIds.has(part.id)) {
+				kept.push(part);
 			}
 			continue;
 		}
-		if (row.status === "streaming" && text.length === 0) {
+		if (part.type === "tool-result") {
+			if (typeof part.toolCallId === "string" && completedToolCallIds.has(part.toolCallId)) {
+				kept.push(part);
+			}
 			continue;
 		}
-		if (text.length > 0) {
-			messages.push({ role: "assistant", content: text });
+		kept.push(part);
+	}
+	return kept as unknown as UIMessage["parts"];
+}
+
+function storedRowsToModelMessages(
+	rows: readonly { id: string; role: "user" | "assistant"; parts: ChatMessagePart[]; status: string }[]
+): ModelMessage[] {
+	const messages: ModelMessage[] = [];
+	for (const row of rows) {
+		if (row.parts.length === 0) {
+			continue;
 		}
+		if (row.role === "assistant" && row.status === "streaming") {
+			const hasContent = row.parts.some(
+				(part) => part.type === "text" && typeof part.content === "string" && part.content.length > 0
+			);
+			if (!hasContent) {
+				continue;
+			}
+		}
+		const sanitized = sanitizePartsForHistory(row.parts);
+		if (sanitized.length === 0) {
+			continue;
+		}
+		const converted = uiMessageToModelMessages({
+			id: row.id,
+			role: row.role,
+			parts: sanitized,
+		});
+		messages.push(...converted);
 	}
 	return messages;
 }
@@ -171,6 +202,7 @@ async function ensureOwnedThread(
 async function loadThreadHistory(db: Database, threadId: string): Promise<ModelMessage[]> {
 	const priorRows = await db
 		.select({
+			id: chatMessage.id,
 			role: chatMessage.role,
 			parts: chatMessage.parts,
 			status: chatMessage.status,
@@ -219,6 +251,23 @@ async function insertTurnMessages(
 	return assistantMessageId;
 }
 
+function isToolResultFailure(result: unknown): boolean {
+	return typeof result === "object" && result !== null && "ok" in result && result.ok === false;
+}
+
+function extractKylaParts(processor: StreamProcessor): ChatMessagePart[] {
+	const parts: ChatMessagePart[] = [];
+	for (const message of processor.getMessages()) {
+		if (message.role !== "assistant") {
+			continue;
+		}
+		for (const part of message.parts) {
+			parts.push(part as ChatMessagePart);
+		}
+	}
+	return parts;
+}
+
 function createRunMiddleware(params: {
 	assistantMessageId: string;
 	db: Database;
@@ -230,9 +279,11 @@ function createRunMiddleware(params: {
 	threadId: string;
 	workspaceId: string;
 }): ChatMiddleware<KylaToolContext> {
+	const streamProcessor = new StreamProcessor({ chunkStrategy: new ImmediateStrategy() });
 	let firstTextMs: number | undefined;
 	let modelCalls = 0;
-	let accumulatedText = "";
+	let totalCoreMs = 0;
+	const toolCallsLog: { coreMs: number; name: string; ok: boolean }[] = [];
 	let sawRunError = false;
 	let finalized = false;
 
@@ -247,7 +298,7 @@ function createRunMiddleware(params: {
 		finalized = true;
 		params.onCleanup();
 
-		const parts: ChatMessagePart[] = accumulatedText.length > 0 ? [{ type: "text", content: accumulatedText }] : [];
+		const parts = extractKylaParts(streamProcessor);
 		const finishedAt = new Date();
 
 		try {
@@ -274,12 +325,14 @@ function createRunMiddleware(params: {
 			runId: params.runId,
 			actorKind: "kyla",
 			outcome,
+			coreMs: totalCoreMs,
 			durationMs: Math.round(performance.now() - params.started),
 			kyla: {
 				model: params.resolvedModel.model,
 				key_source: params.resolvedModel.keySource,
 				model_calls: modelCalls,
 				...(firstTextMs === undefined ? {} : { first_text_ms: firstTextMs }),
+				...(toolCallsLog.length > 0 ? { tool_calls: toolCallsLog } : {}),
 			},
 			...(error instanceof Error ? { error: { name: error.name, message: error.message } } : {}),
 		});
@@ -292,14 +345,20 @@ function createRunMiddleware(params: {
 			modelCalls += 1;
 		},
 		onChunk(_ctx, chunk) {
+			streamProcessor.processChunk(chunk);
 			if (chunk.type === "TEXT_MESSAGE_CONTENT" && chunk.delta) {
 				if (firstTextMs === undefined) {
 					firstTextMs = Math.round(performance.now() - params.started);
 				}
-				accumulatedText += chunk.delta;
 			} else if (chunk.type === "RUN_ERROR") {
 				sawRunError = true;
 			}
+		},
+		onAfterToolCall(_ctx, info) {
+			const coreMs = typeof info.metadata?.coreMs === "number" ? info.metadata.coreMs : Math.round(info.duration);
+			const ok = info.ok && !isToolResultFailure(info.result);
+			totalCoreMs += coreMs;
+			toolCallsLog.push({ name: info.toolName, ok, coreMs });
 		},
 		async onFinish() {
 			await (sawRunError ? finalizeRun("error", "error") : finalizeRun("complete", "finished"));
@@ -396,10 +455,11 @@ export function createChatHandler({ auth, db, kylaModel }: CreateChatHandlerDeps
 
 		const stream = chat({
 			...createKylaChatOptions(resolvedModel),
+			tools: [...kylaTools],
 			messages: [...historyMessages, { role: "user", content: message }],
 			threadId,
 			runId,
-			context: { actor, workspaceId },
+			context: { actor, db, workspaceId },
 			middleware: [middleware],
 			abortController,
 		});

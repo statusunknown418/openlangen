@@ -25,10 +25,28 @@ export const KYLA_SYSTEM_PROMPT = [
 
 export type KylaActor = Extract<Actor, { kind: "kyla" }>;
 
-export interface KylaToolContext {
-	actor: KylaActor;
-	workspaceId: string;
-}
+export { mapCoreError, type ToolFailure, type ToolResult, withToolErrors } from "./errors";
+export {
+	formatFindDealsLabel,
+	formatKylaToolCallLabel,
+	formatMoveDealToStageLabel,
+	formatRenameModuleLabel,
+	mergeKylaToolLabelContext,
+	type ToolCallLabelInput,
+	type ToolContextPart,
+	type ToolLabelContext,
+	type ToolLabelResult,
+	type ToolLabelStatus,
+} from "./labels";
+export {
+	findDealsTool,
+	type KylaToolContext,
+	kylaTools,
+	MAX_FIND_DEALS_RESULTS,
+	moveDealToStageTool,
+	recordTools,
+	renameModuleTool,
+} from "./tools";
 
 export type KylaKeySource = "platform" | "workspace";
 
