@@ -1,7 +1,7 @@
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { passkey } from "@better-auth/passkey";
-import { seedWorkspace } from "@openlangen/core";
+import { ensureIncludedGrant, seedWorkspace } from "@openlangen/core";
 import type { Database } from "@openlangen/db";
 import * as schema from "@openlangen/db/schema/auth";
 import { type IdModel, newId } from "@openlangen/id";
@@ -238,7 +238,10 @@ export function createAuthOptions(env: AuthConfig, database: Database) {
 				},
 				organizationHooks: {
 					afterCreateOrganization: async ({ organization: workspace }) => {
-						await database.transaction((tx) => seedWorkspace(tx, workspace.id));
+						await database.transaction(async (tx) => {
+							await seedWorkspace(tx, workspace.id);
+							await ensureIncludedGrant(tx, workspace.id);
+						});
 					},
 				},
 			}),

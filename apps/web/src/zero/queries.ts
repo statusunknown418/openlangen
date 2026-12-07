@@ -35,4 +35,10 @@ export const queries = defineQueries({
 			.where("workspaceId", workspaceId)
 			.whereExists("workspace", (w) => w.whereExists("members", (m) => m.where("userId", ctx.userId)))
 	),
+	creditBalance: defineQuery(z.object({ workspaceId: z.string().min(1) }), ({ args: { workspaceId }, ctx }) =>
+		zql.creditBalance
+			.where("workspaceId", workspaceId)
+			.whereExists("workspace", (w) => w.whereExists("members", (m) => m.where("userId", ctx.userId)))
+			.one()
+	),
 });

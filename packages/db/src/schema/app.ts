@@ -1,6 +1,17 @@
 import { newId } from "@openlangen/id";
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import {
+	bigint,
+	boolean,
+	check,
+	index,
+	integer,
+	jsonb,
+	pgTable,
+	text,
+	timestamp,
+	uniqueIndex,
+} from "drizzle-orm/pg-core";
 import { organization } from "./auth";
 
 const workspaceId = () =>
@@ -151,4 +162,88 @@ export const chatMessage = pgTable(
 		check("chat_message_status_values", sql`${t.status} in ('streaming', 'complete', 'stopped', 'error')`),
 		index("chat_message_thread_created_idx").on(t.threadId, t.createdAt),
 	]
+);
+
+export const usageRow = pgTable(
+	"usage_row",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => newId("usageRow")),
+		workspaceId: workspaceId(),
+		actorKind: text("actor_kind", { enum: ["member", "kyla", "mcp_client", "api_key", "job"] }).notNull(),
+		actorId: text("actor_id").notNull(),
+		onBehalfOfMemberId: text("on_behalf_of_member_id"),
+		provider: text("provider").notNull(),
+		model: text("model").notNull(),
+		inputTokens: integer("input_tokens").notNull(),
+		outputTokens: integer("output_tokens").notNull(),
+		cacheReadTokens: integer("cache_read_tokens").notNull(),
+		cacheWriteTokens: integer("cache_write_tokens").notNull(),
+		inputPrice: bigint("input_price", { mode: "number" }).notNull(),
+		outputPrice: bigint("output_price", { mode: "number" }).notNull(),
+		cacheReadPrice: bigint("cache_read_price", { mode: "number" }).notNull(),
+		cacheWritePrice: bigint("cache_write_price", { mode: "number" }).notNull(),
+		cost: bigint("cost", { mode: "number" }).notNull(),
+		usageReported: boolean("usage_reported").notNull(),
+		keySource: text("key_source", { enum: ["platform", "workspace"] }).notNull(),
+		runId: text("run_id"),
+		threadId: text("thread_id"),
+		iteration: integer("iteration").notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [
+		check("usage_row_actor_kind_values", sql`${t.actorKind} in ('member', 'kyla', 'mcp_client', 'api_key', 'job')`),
+		check("usage_row_key_source_values", sql`${t.keySource} in ('platform', 'workspace')`),
+		check(
+			"usage_row_non_negative_counts",
+			sql`${t.inputTokens} >= 0 and ${t.outputTokens} >= 0 and ${t.cacheReadTokens} >= 0 and ${t.cacheWriteTokens} >= 0 and ${t.iteration} >= 0`
+		),
+		check(
+			"usage_row_non_negative_prices_and_cost",
+			sql`${t.inputPrice} >= 0 and ${t.outputPrice} >= 0 and ${t.cacheReadPrice} >= 0 and ${t.cacheWritePrice} >= 0 and ${t.cost} >= 0`
+		),
+		index("usage_row_workspace_created_idx").on(t.workspaceId, t.createdAt),
+	]
+);
+
+export const creditLedgerEntry = pgTable(
+	"credit_ledger_entry",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => newId("creditLedgerEntry")),
+		workspaceId: workspaceId(),
+		kind: text("kind", { enum: ["included_grant", "usage_debit"] }).notNull(),
+		amount: bigint("amount", { mode: "number" }).notNull(),
+		usageRowId: text("usage_row_id").references(() => usageRow.id, { onDelete: "cascade" }),
+		balanceAfter: bigint("balance_after", { mode: "number" }).notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [
+		check("credit_ledger_entry_kind_values", sql`${t.kind} in ('included_grant', 'usage_debit')`),
+		check("credit_ledger_entry_safe_amount", sql`${t.amount} between -9007199254740991 and 9007199254740991`),
+		check(
+			"credit_ledger_entry_safe_balance_after",
+			sql`${t.balanceAfter} between -9007199254740991 and 9007199254740991`
+		),
+		check(
+			"credit_ledger_entry_kind_sign",
+			sql`(${t.kind} = 'included_grant' and ${t.amount} > 0 and ${t.usageRowId} is null) or (${t.kind} = 'usage_debit' and ${t.amount} < 0 and ${t.usageRowId} is not null)`
+		),
+		uniqueIndex("credit_ledger_entry_usage_row_uidx").on(t.usageRowId),
+		index("credit_ledger_entry_workspace_created_idx").on(t.workspaceId, t.createdAt),
+	]
+);
+
+export const creditBalance = pgTable(
+	"credit_balance",
+	{
+		workspaceId: text("workspace_id")
+			.primaryKey()
+			.references(() => organization.id, { onDelete: "cascade" }),
+		balance: bigint("balance", { mode: "number" }).notNull(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [check("credit_balance_safe_balance", sql`${t.balance} between -9007199254740991 and 9007199254740991`)]
 );

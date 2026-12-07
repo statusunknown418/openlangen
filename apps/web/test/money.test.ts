@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatMoney, formatStageTotals } from "../src/lib/money";
+import { formatCredits, formatMoney, formatStageTotals } from "../src/lib/money";
 
 it("formats minor units using the currency's resolved fraction digits and requested locale", () => {
 	expect(formatMoney(1_200_000, "USD", "en-US")).toBe("$12,000.00");
@@ -16,4 +16,12 @@ it("sums stage totals per currency without conversion", () => {
 	];
 	expect(formatStageTotals(deals, "en-US", "USD")).toBe("$5,500.00 · €2,400.00");
 	expect(formatStageTotals([], "en-US", "USD")).toBe("");
+});
+
+it("formats micro-credits as USD with 2 to 6 fraction digits in the user's locale", () => {
+	expect(formatCredits(10_000_000, "en-US")).toBe("$10.00");
+	expect(formatCredits(9_999_850, "en-US")).toBe("$9.99985");
+	expect(formatCredits(9_999_999, "en-US")).toBe("$9.999999");
+	expect(formatCredits(-500_000, "en-US")).toBe("-$0.50");
+	expect(formatCredits(10_000_000, "de-DE")).toBe("10,00\u00A0$");
 });

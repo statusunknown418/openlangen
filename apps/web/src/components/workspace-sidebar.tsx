@@ -1,7 +1,7 @@
 import { newId } from "@openlangen/id";
 import { useQuery, useZero } from "@rocicorp/zero/react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChevronsUpDown, Kanban, LogOut, Settings, User } from "lucide-react";
+import { ChevronsUpDown, Coins, Kanban, LogOut, Settings, User } from "lucide-react";
 import { type ChangeEvent, type KeyboardEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/sidebar";
 import { toastManager } from "@/components/ui/toast";
 import { authClient, displayName } from "@/lib/auth-client";
+import { formatCredits } from "@/lib/money";
 import { mutators } from "@/zero/mutators";
 import { dealsModuleLabel, queries } from "@/zero/queries";
 
@@ -56,6 +57,7 @@ export function WorkspaceSidebar({ fallbackWorkspaceName, user, workspaceId, wor
 
 	const [workspaceRow] = useQuery(queries.workspaceBySlug({ slug: workspaceSlug }));
 	const [labels] = useQuery(queries.moduleLabels({ workspaceId }));
+	const [balanceRow] = useQuery(queries.creditBalance({ workspaceId }));
 
 	const workspaceName = workspaceRow?.name ?? fallbackWorkspaceName;
 	const dealsLabel = dealsModuleLabel(labels);
@@ -223,6 +225,15 @@ export function WorkspaceSidebar({ fallbackWorkspaceName, user, workspaceId, wor
 				</SidebarGroup>
 			</SidebarContent>
 			<SidebarFooter>
+				<div className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-muted-foreground text-xs group-data-[collapsible=icon]:hidden">
+					<span className="flex items-center gap-2 truncate">
+						<Coins aria-hidden="true" className="size-4 shrink-0" />
+						<span>Credits</span>
+					</span>
+					<output aria-label="Credit balance" className="font-medium font-mono text-foreground tabular-nums">
+						{balanceRow === undefined ? "—" : formatCredits(balanceRow.balance)}
+					</output>
+				</div>
 				<SidebarMenu>
 					<SidebarMenuItem>
 						<Menu>

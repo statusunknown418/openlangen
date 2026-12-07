@@ -86,6 +86,15 @@ const labelOverride = table("labelOverride")
 	})
 	.primaryKey("id");
 
+const creditBalance = table("creditBalance")
+	.from("credit_balance")
+	.columns({
+		workspaceId: string().from("workspace_id"),
+		balance: number(),
+		updatedAt: number().from("updated_at"),
+	})
+	.primaryKey("workspaceId");
+
 const organizationRelationships = relationships(organization, ({ many }) => ({
 	members: many({
 		sourceField: ["id"],
@@ -164,8 +173,16 @@ const labelOverrideRelationships = relationships(labelOverride, ({ one }) => ({
 	}),
 }));
 
+const creditBalanceRelationships = relationships(creditBalance, ({ one }) => ({
+	workspace: one({
+		sourceField: ["workspaceId"],
+		destField: ["id"],
+		destSchema: organization,
+	}),
+}));
+
 export const schema = createSchema({
-	tables: [organization, member, pipeline, stage, deal, labelOverride],
+	tables: [organization, member, pipeline, stage, deal, labelOverride, creditBalance],
 	relationships: [
 		organizationRelationships,
 		memberRelationships,
@@ -173,6 +190,7 @@ export const schema = createSchema({
 		stageRelationships,
 		dealRelationships,
 		labelOverrideRelationships,
+		creditBalanceRelationships,
 	],
 	enableLegacyQueries: false,
 	enableLegacyMutators: false,

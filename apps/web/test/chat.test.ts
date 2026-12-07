@@ -1,5 +1,6 @@
 import { createPublicApiHandler } from "@openlangen/api/public";
-import { deal } from "@openlangen/db/schema/app";
+import { ensureIncludedGrant, INCLUDED_GRANT_MICRO_CREDITS, MODEL_PRICES } from "@openlangen/core";
+import { creditBalance, creditLedgerEntry, deal, usageRow } from "@openlangen/db/schema/app";
 import { isId, newId } from "@openlangen/id";
 import {
 	addTestMember,
@@ -12,6 +13,7 @@ import {
 } from "@openlangen/testing";
 import type { AnyTextAdapter } from "@tanstack/ai";
 import { fakeText } from "@tanstack/ai/testing";
+import { asc, eq } from "drizzle-orm";
 import { generateKeyBetween } from "fractional-indexing";
 import { describe, expect, it } from "vitest";
 import { type ChatLog, createChatHandler } from "../src/chat/handler";
@@ -130,6 +132,12 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		expect(body.error).toBe("You're no longer a member of this workspace");
 		expect(fake.state.callCount).toBe(1);
 
+		const usageRowsAfterRemoval = await getTestDb()
+			.select()
+			.from(usageRow)
+			.where(eq(usageRow.workspaceId, owner.workspace.id));
+		expect(usageRowsAfterRemoval).toHaveLength(1);
+
 		// Unknown workspace slug returns the exact same 403.
 		const unknown = await handler(
 			makeChatRequest("nonexistent-workspace-slug", { threadId: newId("chatThread"), message: "Hi" }, owner.headers)
@@ -137,6 +145,9 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		expect(unknown.status).toBe(403);
 		expect(((await unknown.json()) as { error?: string }).error).toBe("You're no longer a member of this workspace");
 		expect(fake.state.callCount).toBe(1);
+		expect(await getTestDb().select().from(usageRow).where(eq(usageRow.workspaceId, owner.workspace.id))).toHaveLength(
+			1
+		);
 	});
 
 	it("resolves workspace solely from route slug, never session active workspace", async () => {
@@ -166,14 +177,23 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		expect(resolvedWorkspaces).toEqual([workspaceB.id]);
 
 		const db = getTestDb();
-		const [thread, messagesA, messagesB] = await Promise.all([
+		const [thread, messagesA, messagesB, usageA, usageB, balanceA, balanceB] = await Promise.all([
 			db.query.chatThread.findFirst({ where: { id: threadId } }),
 			db.query.chatMessage.findMany({ where: { workspaceId: workspaceA.id } }),
 			db.query.chatMessage.findMany({ where: { workspaceId: workspaceB.id, threadId } }),
+			db.select().from(usageRow).where(eq(usageRow.workspaceId, workspaceA.id)),
+			db.select().from(usageRow).where(eq(usageRow.workspaceId, workspaceB.id)),
+			db.query.creditBalance.findFirst({ where: { workspaceId: workspaceA.id } }),
+			db.query.creditBalance.findFirst({ where: { workspaceId: workspaceB.id } }),
 		]);
 		expect(thread?.workspaceId).toBe(workspaceB.id);
 		expect(messagesA).toHaveLength(0);
 		expect(messagesB).toHaveLength(2);
+		expect(usageA).toHaveLength(0);
+		expect(usageB).toHaveLength(1);
+		expect(usageB[0]?.workspaceId).toBe(workspaceB.id);
+		expect(balanceA?.balance).toBe(INCLUDED_GRANT_MICRO_CREDITS);
+		expect(balanceB?.balance).toBe(INCLUDED_GRANT_MICRO_CREDITS - (usageB[0]?.cost ?? 0));
 	});
 
 	it("returns 422 for malformed thread IDs and 404 for another member's or workspace's thread without calling the model", async () => {
@@ -414,6 +434,33 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		expect(fullReply.startsWith(storedText)).toBe(true);
 		expect(storedText.length).toBeLessThan(fullReply.length);
 		expect(spyLog.fields.outcome).toBe("aborted");
+
+		// Aborted call writes a gap row with zero tokens, zero cost, no debit, and unchanged balance.
+		const [gapRows, debits, balance] = await Promise.all([
+			db.select().from(usageRow).where(eq(usageRow.workspaceId, owner.workspace.id)),
+			db.query.creditLedgerEntry.findMany({
+				where: { workspaceId: owner.workspace.id, kind: "usage_debit" },
+			}),
+			db.query.creditBalance.findFirst({ where: { workspaceId: owner.workspace.id } }),
+		]);
+		expect(gapRows).toEqual([
+			expect.objectContaining({
+				workspaceId: owner.workspace.id,
+				threadId,
+				provider: "fake",
+				model: "fake-model",
+				usageReported: false,
+				inputTokens: 0,
+				outputTokens: 0,
+				cacheReadTokens: 0,
+				cacheWriteTokens: 0,
+				cost: 0,
+				keySource: "platform",
+				iteration: 0,
+			}),
+		]);
+		expect(debits).toHaveLength(0);
+		expect(balance?.balance).toBe(INCLUDED_GRANT_MICRO_CREDITS);
 	});
 
 	it("marks the assistant message as error when the model emits RUN_ERROR", async () => {
@@ -868,5 +915,117 @@ describe("POST /api/chat/$workspaceSlug", () => {
 			ok: false,
 			error: "You don't have permission to view deals in this workspace.",
 		});
+	});
+
+	it("grants $10 idempotently, snapshots prices and mapped cache tokens across a multi-call turn, and keeps balance equal to grant minus debits", async () => {
+		const owner = await createSignedInUser();
+		const db = getTestDb();
+		const workspaceId = owner.workspace.id;
+
+		const [ownerMember, initialBalance, initialGrants] = await Promise.all([
+			db.query.member.findFirst({ where: { organizationId: workspaceId, userId: owner.user.id } }),
+			db.query.creditBalance.findFirst({ where: { workspaceId } }),
+			db.query.creditLedgerEntry.findMany({ where: { workspaceId, kind: "included_grant" } }),
+		]);
+		if (!ownerMember) {
+			throw new Error("Expected owner member");
+		}
+		expect(initialBalance?.balance).toBe(10_000_000);
+		expect(initialGrants).toHaveLength(1);
+		expect(initialGrants[0]).toMatchObject({ amount: 10_000_000, balanceAfter: 10_000_000, usageRowId: null });
+
+		// Repeated ensureIncludedGrant adds no second grant.
+		const repeatGrant = await db.transaction((tx) => ensureIncludedGrant(tx, workspaceId));
+		expect(repeatGrant.granted).toBe(false);
+
+		// Two model calls (tool call -> final text) with prompt caching enabled on fakeText.
+		const fake = fakeText({ cache: true });
+		fake.setResponses([
+			{ toolCalls: [{ name: "find_deals", input: { query: "Acme" } }] },
+			{ text: "Acme is currently in the Lead stage." },
+		]);
+
+		const handler = createChatHandler({
+			auth: getTestAuth(),
+			db,
+			kylaModel: makeFakeModelResolver(fake),
+		});
+
+		const threadId = newId("chatThread");
+		const response = await handler(
+			makeChatRequest(owner.workspace.slug, { threadId, message: "Where is Acme?" }, owner.headers)
+		);
+		expect(response.status).toBe(200);
+		const events = await readSseEvents(response);
+		const runFinishedEvents = events.filter((e) => e.type === "RUN_FINISHED");
+		expect(runFinishedEvents.length).toBeGreaterThanOrEqual(1);
+
+		const storedMessages = await db.query.chatMessage.findMany({
+			where: { threadId },
+			orderBy: { createdAt: "asc" },
+		});
+		const runId = storedMessages[1]?.runId;
+		expect(runId && isId("chatRun", runId)).toBe(true);
+
+		const rows = await db
+			.select()
+			.from(usageRow)
+			.where(eq(usageRow.workspaceId, workspaceId))
+			.orderBy(asc(usageRow.iteration));
+
+		expect(rows).toHaveLength(2);
+		const fakePrice = MODEL_PRICES.fake["fake-model"];
+		for (const [index, row] of rows.entries()) {
+			expect(isId("usageRow", row.id)).toBe(true);
+			expect(row).toMatchObject({
+				workspaceId,
+				actorKind: "kyla",
+				actorId: runId,
+				onBehalfOfMemberId: ownerMember.id,
+				provider: "fake",
+				model: "fake-model",
+				inputPrice: fakePrice.input,
+				outputPrice: fakePrice.output,
+				cacheReadPrice: fakePrice.cacheRead,
+				cacheWritePrice: fakePrice.cacheWrite,
+				usageReported: true,
+				keySource: "platform",
+				runId,
+				threadId,
+				iteration: index,
+			});
+			const expectedCost = Math.floor(
+				(row.inputTokens * fakePrice.input +
+					row.outputTokens * fakePrice.output +
+					row.cacheReadTokens * fakePrice.cacheRead +
+					row.cacheWriteTokens * fakePrice.cacheWrite +
+					500_000) /
+					1_000_000
+			);
+			expect(row.cost).toBe(expectedCost);
+			expect(row.cost).toBeGreaterThan(0);
+		}
+		// Iteration 1 hits the shared prefix cache in fakeText({ cache: true }).
+		expect(rows[1]?.cacheReadTokens).toBeGreaterThan(0);
+
+		const ledger = await db
+			.select()
+			.from(creditLedgerEntry)
+			.where(eq(creditLedgerEntry.workspaceId, workspaceId))
+			.orderBy(asc(creditLedgerEntry.createdAt), asc(creditLedgerEntry.id));
+
+		const grants = ledger.filter((entry) => entry.kind === "included_grant");
+		const debits = ledger.filter((entry) => entry.kind === "usage_debit");
+		expect(grants).toHaveLength(1);
+		expect(debits).toHaveLength(2);
+
+		const totalDebited = rows.reduce((sum, row) => sum + row.cost, 0);
+		expect(debits.map((d) => ({ usageRowId: d.usageRowId, amount: d.amount }))).toEqual(
+			expect.arrayContaining(rows.map((row) => ({ usageRowId: row.id, amount: -row.cost })))
+		);
+
+		const [finalBalance] = await db.select().from(creditBalance).where(eq(creditBalance.workspaceId, workspaceId));
+		expect(finalBalance?.balance).toBe(10_000_000 - totalDebited);
+		expect(ledger.at(-1)?.balanceAfter).toBe(finalBalance?.balance);
 	});
 });

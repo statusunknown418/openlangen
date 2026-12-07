@@ -33,6 +33,16 @@ export const relations = {
 			thread: r.one.chatThread({ from: r.chatMessage.threadId, to: r.chatThread.id }),
 			workspace: r.one.organization({ from: r.chatMessage.workspaceId, to: r.organization.id }),
 		},
+		usageRow: {
+			workspace: r.one.organization({ from: r.usageRow.workspaceId, to: r.organization.id }),
+		},
+		creditLedgerEntry: {
+			workspace: r.one.organization({ from: r.creditLedgerEntry.workspaceId, to: r.organization.id }),
+			usageRow: r.one.usageRow({ from: r.creditLedgerEntry.usageRowId, to: r.usageRow.id }),
+		},
+		creditBalance: {
+			workspace: r.one.organization({ from: r.creditBalance.workspaceId, to: r.organization.id }),
+		},
 	})),
 	...schema.authRelations,
 };

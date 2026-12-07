@@ -5,13 +5,21 @@ import { member, organization } from "@openlangen/db/schema/auth";
 import { isId, newId } from "@openlangen/id";
 import {
 	createKylaChatOptions,
+	createKylaUsageMiddleware,
 	type KylaActor,
 	type KylaModelResolver,
 	type KylaModelResult,
 	type KylaToolContext,
+	type KylaUsageMiddleware,
 	kylaTools,
 } from "@openlangen/kyla";
-import { type ChatMiddleware, chat, type ModelMessage, toServerSentEventsResponse } from "@tanstack/ai";
+import {
+	type ChatMiddleware,
+	type ChatMiddlewareContext,
+	chat,
+	type ModelMessage,
+	toServerSentEventsResponse,
+} from "@tanstack/ai";
 import { ImmediateStrategy, StreamProcessor, type UIMessage, uiMessageToModelMessages } from "@tanstack/ai/client";
 import { and, asc, eq } from "drizzle-orm";
 import { maskEmail } from "evlog/better-auth";
@@ -268,6 +276,10 @@ function extractKylaParts(processor: StreamProcessor): ChatMessagePart[] {
 	return parts;
 }
 
+function formatErrorForLog(error: unknown) {
+	return error instanceof Error ? { name: error.name, message: error.message } : String(error);
+}
+
 function createRunMiddleware(params: {
 	assistantMessageId: string;
 	db: Database;
@@ -277,6 +289,7 @@ function createRunMiddleware(params: {
 	runId: string;
 	started: number;
 	threadId: string;
+	usageMiddleware: KylaUsageMiddleware;
 	workspaceId: string;
 }): ChatMiddleware<KylaToolContext> {
 	const streamProcessor = new StreamProcessor({ chunkStrategy: new ImmediateStrategy() });
@@ -288,6 +301,7 @@ function createRunMiddleware(params: {
 	let finalized = false;
 
 	const finalizeRun = async (
+		ctx: ChatMiddlewareContext<KylaToolContext>,
 		status: "complete" | "stopped" | "error",
 		outcome: "finished" | "aborted" | "error",
 		error?: unknown
@@ -311,32 +325,37 @@ function createRunMiddleware(params: {
 			]);
 		} catch (persistError) {
 			params.log?.set({
-				persistError:
-					persistError instanceof Error
-						? { name: persistError.name, message: persistError.message }
-						: String(persistError),
+				persistError: formatErrorForLog(persistError),
 			});
 		}
 
-		params.log?.set({
-			route: CHAT_ROUTE_PATH,
-			workspaceId: params.workspaceId,
-			threadId: params.threadId,
-			runId: params.runId,
-			actorKind: "kyla",
-			outcome,
-			coreMs: totalCoreMs,
-			durationMs: Math.round(performance.now() - params.started),
-			kyla: {
-				model: params.resolvedModel.model,
-				key_source: params.resolvedModel.keySource,
-				model_calls: modelCalls,
-				...(firstTextMs === undefined ? {} : { first_text_ms: firstTextMs }),
-				...(toolCallsLog.length > 0 ? { tool_calls: toolCallsLog } : {}),
-			},
-			...(error instanceof Error ? { error: { name: error.name, message: error.message } } : {}),
-		});
-		await params.log?.flush?.(200);
+		const durationMs = Math.round(performance.now() - params.started);
+		ctx.defer(
+			(async () => {
+				const { cacheWrite1h, errors: usageErrors } = await params.usageMiddleware.whenSettled();
+				params.log?.set({
+					route: CHAT_ROUTE_PATH,
+					workspaceId: params.workspaceId,
+					threadId: params.threadId,
+					runId: params.runId,
+					actorKind: "kyla",
+					outcome,
+					coreMs: totalCoreMs,
+					durationMs,
+					kyla: {
+						model: params.resolvedModel.model,
+						key_source: params.resolvedModel.keySource,
+						model_calls: modelCalls,
+						...(firstTextMs === undefined ? {} : { first_text_ms: firstTextMs }),
+						...(toolCallsLog.length > 0 ? { tool_calls: toolCallsLog } : {}),
+						...(cacheWrite1h ? { cache_write_1h: true } : {}),
+					},
+					...(usageErrors.length > 0 ? { usageErrors: usageErrors.map(formatErrorForLog) } : {}),
+					...(error instanceof Error ? { error: { name: error.name, message: error.message } } : {}),
+				});
+				await params.log?.flush?.(200);
+			})()
+		);
 	};
 
 	return {
@@ -360,14 +379,14 @@ function createRunMiddleware(params: {
 			totalCoreMs += coreMs;
 			toolCallsLog.push({ name: info.toolName, ok, coreMs });
 		},
-		async onFinish() {
-			await (sawRunError ? finalizeRun("error", "error") : finalizeRun("complete", "finished"));
+		async onFinish(ctx) {
+			await (sawRunError ? finalizeRun(ctx, "error", "error") : finalizeRun(ctx, "complete", "finished"));
 		},
-		async onAbort() {
-			await finalizeRun("stopped", "aborted");
+		async onAbort(ctx) {
+			await finalizeRun(ctx, "stopped", "aborted");
 		},
-		async onError(_ctx, info) {
-			await finalizeRun("error", "error", info.error);
+		async onError(ctx, info) {
+			await finalizeRun(ctx, "error", "error", info.error);
 		},
 	};
 }
@@ -441,6 +460,15 @@ export function createChatHandler({ auth, db, kylaModel }: CreateChatHandlerDeps
 			request.signal.addEventListener("abort", onRequestAbort, { once: true });
 		}
 
+		const usageMiddleware = createKylaUsageMiddleware({
+			db,
+			keySource: resolvedModel.keySource,
+			onBehalfOfMemberId: membership.memberId,
+			runId,
+			threadId,
+			workspaceId,
+		});
+
 		const middleware = createRunMiddleware({
 			assistantMessageId,
 			db,
@@ -450,6 +478,7 @@ export function createChatHandler({ auth, db, kylaModel }: CreateChatHandlerDeps
 			runId,
 			started,
 			threadId,
+			usageMiddleware,
 			workspaceId,
 		});
 
@@ -460,7 +489,7 @@ export function createChatHandler({ auth, db, kylaModel }: CreateChatHandlerDeps
 			threadId,
 			runId,
 			context: { actor, db, workspaceId },
-			middleware: [middleware],
+			middleware: [usageMiddleware, middleware],
 			abortController,
 		});
 

@@ -343,10 +343,19 @@ it("scopes synced queries to membership and rejects missing, expired, and MCP to
 	expect(w1Labels).toEqual([expect.objectContaining({ label: "W1 Deals" })]);
 	expect(await runSyncedQuery(w1Token, "moduleLabels", { workspaceId: w2.workspace.id })).toEqual([]);
 
+	const w1Balance = await runSyncedQuery<{ balance: number; workspaceId: string } | undefined>(
+		w1Token,
+		"creditBalance",
+		{ workspaceId: w1.workspace.id }
+	);
+	expect(w1Balance).toMatchObject({ workspaceId: w1.workspace.id, balance: 10_000_000 });
+	expect(await runSyncedQuery(w1Token, "creditBalance", { workspaceId: w2.workspace.id })).toBeUndefined();
+
 	// Stranger sees zero rows for W1.
 	expect(await runSyncedQuery(strangerToken, "workspaceBySlug", { slug: w1.workspace.slug })).toBeUndefined();
 	expect(await runSyncedQuery(strangerToken, "board", { workspaceId: w1.workspace.id })).toBeUndefined();
 	expect(await runSyncedQuery(strangerToken, "moduleLabels", { workspaceId: w1.workspace.id })).toEqual([]);
+	expect(await runSyncedQuery(strangerToken, "creditBalance", { workspaceId: w1.workspace.id })).toBeUndefined();
 
 	// Expired token, MCP-audience token, and azp token all get 401 from both endpoints.
 	const auth = getTestAuth();
@@ -409,8 +418,9 @@ it("refuses a removed member's next mutation and returns zero rows from synced q
 		await db.query.auditRow.findMany({ where: { workspaceId: f.workspace.id, recordId: f.deal.id } })
 	).toHaveLength(1);
 
-	// Synced board query now returns no rows.
+	// Synced board and credit balance queries now return no rows.
 	expect(await runSyncedQuery(token, "board", { workspaceId: f.workspace.id })).toBeUndefined();
+	expect(await runSyncedQuery(token, "creditBalance", { workspaceId: f.workspace.id })).toBeUndefined();
 });
 
 it("mints a minimal sub-only JWT and rejects missing or deleted sessions despite cookie cache", async () => {

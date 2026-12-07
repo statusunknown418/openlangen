@@ -1,4 +1,4 @@
-import type { Actor } from "@openlangen/core";
+import { type Actor, assertModelPriced, type KeySource, VERCEL_GATEWAY_PROVIDER } from "@openlangen/core";
 import type { AnyTextAdapter, TextOptions } from "@tanstack/ai";
 import {
 	getVercelGatewayApiKeyFromEnv,
@@ -47,8 +47,16 @@ export {
 	recordTools,
 	renameModuleTool,
 } from "./tools";
+export {
+	createKylaUsageMiddleware,
+	type KylaUsageMiddleware,
+	type KylaUsageMiddlewareOptions,
+	type KylaUsageTelemetry,
+	type MappedTokenUsage,
+	mapTokenUsage,
+} from "./usage-middleware";
 
-export type KylaKeySource = "platform" | "workspace";
+export type KylaKeySource = KeySource;
 
 export interface KylaModelResult {
 	adapter: AnyTextAdapter;
@@ -93,6 +101,7 @@ function resolveModelName(model?: string): VercelGatewayChatModel {
 	if (!isVercelGatewayChatModel(value)) {
 		throw new Error(`Unsupported KYLA_MODEL "${value}". Expected a Vercel AI Gateway chat model ID.`);
 	}
+	assertModelPriced(VERCEL_GATEWAY_PROVIDER, value);
 	return value;
 }
 
@@ -110,7 +119,9 @@ export function kylaModel(_workspaceId: string, config?: KylaModelConfig): KylaM
 }
 
 export function createKylaModel(config: KylaModelConfig): KylaModelResolver {
-	return (workspaceId: string) => kylaModel(workspaceId, config);
+	// Fail fast at startup/wiring time if the configured model is unsupported or unpriced.
+	const model = resolveModelName(config.model);
+	return (workspaceId: string) => kylaModel(workspaceId, { ...config, model });
 }
 
 export function createKylaChatOptions(resolved: KylaModelResult) {

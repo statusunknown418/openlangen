@@ -19,6 +19,7 @@ it("publishes exactly the allowed app tables and ADR 0013 Better Auth column lis
 	const published = new Map(rows.map((row) => [row.tablename, row.attnames]));
 
 	expect([...published.keys()].sort()).toEqual([
+		"credit_balance",
 		"deal",
 		"label_override",
 		"member",

@@ -3,6 +3,8 @@ import { chat } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
 import { createKylaChatOptions, createKylaModel, DEFAULT_KYLA_MODEL, KYLA_SYSTEM_PROMPT, kylaModel } from "./index";
 
+const UNPRICED_MODEL_RE = /unpriced model/i;
+
 function resolveRequestUrl(input: string | URL | Request): string {
 	if (typeof input === "string") {
 		return input;
@@ -119,5 +121,15 @@ describe("@openlangen/kyla", () => {
 		const resolved = kylaModel("org_testworkspace000000000001", { apiKey: "vgw_test_key" });
 		expect(resolved.keySource).toBe("platform");
 		expect(resolved.model).toBe(DEFAULT_KYLA_MODEL);
+	});
+
+	it("refuses to initialize when configured KYLA_MODEL has no entry in the price table", () => {
+		// Valid Vercel AI Gateway model ID, but not present in MODEL_PRICES.
+		expect(() => createKylaModel({ apiKey: "vgw_test_key", model: "anthropic/claude-opus-5.5" })).toThrow(
+			UNPRICED_MODEL_RE
+		);
+		expect(() =>
+			kylaModel("org_testworkspace000000000001", { apiKey: "vgw_test_key", model: "anthropic/claude-opus-5.5" })
+		).toThrow(UNPRICED_MODEL_RE);
 	});
 });

@@ -13,6 +13,17 @@ export function resolveLocale(locale?: string): string {
 	return "en-US";
 }
 
+const MICRO_CREDITS_PER_CREDIT = 1_000_000;
+
+export function formatCredits(microCredits: number, locale?: string): string {
+	return new Intl.NumberFormat(resolveLocale(locale), {
+		style: "currency",
+		currency: "USD",
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 6,
+	}).format(microCredits / MICRO_CREDITS_PER_CREDIT);
+}
+
 export function formatMoney(amountMinor: number, currency: string, locale?: string): string {
 	const formatter = new Intl.NumberFormat(resolveLocale(locale), {
 		style: "currency",
