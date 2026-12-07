@@ -39,6 +39,17 @@ export {
 	type ToolLabelStatus,
 } from "./labels";
 export {
+	createKylaTimingMiddleware,
+	createOutOfTimeChunks,
+	DEFAULT_KYLA_MAX_ITERATIONS,
+	DEFAULT_KYLA_TURN_BUDGET_MS,
+	KYLA_OUT_OF_TIME_MESSAGE,
+	type KylaBudgetExhaustedHandler,
+	type KylaTimingMiddleware,
+	type KylaTimingMiddlewareOptions,
+	type KylaTimingTelemetry,
+} from "./timing-middleware";
+export {
 	findDealsTool,
 	type KylaToolContext,
 	kylaTools,

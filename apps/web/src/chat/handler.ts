@@ -5,10 +5,12 @@ import { member, organization } from "@openlangen/db/schema/auth";
 import { isId, newId } from "@openlangen/id";
 import {
 	createKylaChatOptions,
+	createKylaTimingMiddleware,
 	createKylaUsageMiddleware,
 	type KylaActor,
 	type KylaModelResolver,
 	type KylaModelResult,
+	type KylaTimingMiddleware,
 	type KylaToolContext,
 	type KylaUsageMiddleware,
 	kylaTools,
@@ -34,6 +36,8 @@ export interface CreateChatHandlerDeps {
 	auth: { api: Pick<Auth["api"], "getSession"> };
 	db: Database;
 	kylaModel: KylaModelResolver;
+	maxIterations?: number;
+	turnBudgetMs?: number;
 }
 
 const NOT_A_MEMBER_MESSAGE = "You're no longer a member of this workspace";
@@ -289,12 +293,11 @@ function createRunMiddleware(params: {
 	runId: string;
 	started: number;
 	threadId: string;
+	timingMiddleware: KylaTimingMiddleware;
 	usageMiddleware: KylaUsageMiddleware;
 	workspaceId: string;
 }): ChatMiddleware<KylaToolContext> {
 	const streamProcessor = new StreamProcessor({ chunkStrategy: new ImmediateStrategy() });
-	let firstTextMs: number | undefined;
-	let modelCalls = 0;
 	let totalCoreMs = 0;
 	const toolCallsLog: { coreMs: number; name: string; ok: boolean }[] = [];
 	let sawRunError = false;
@@ -330,6 +333,7 @@ function createRunMiddleware(params: {
 		}
 
 		const durationMs = Math.round(performance.now() - params.started);
+		const timing = params.timingMiddleware.getTelemetry();
 		ctx.defer(
 			(async () => {
 				const { cacheWrite1h, errors: usageErrors } = await params.usageMiddleware.whenSettled();
@@ -345,8 +349,10 @@ function createRunMiddleware(params: {
 					kyla: {
 						model: params.resolvedModel.model,
 						key_source: params.resolvedModel.keySource,
-						model_calls: modelCalls,
-						...(firstTextMs === undefined ? {} : { first_text_ms: firstTextMs }),
+						model_calls: timing.modelCalls,
+						stopped_by_budget: timing.stoppedByBudget,
+						...(timing.maxModelCallMs === undefined ? {} : { model_call_ms: timing.maxModelCallMs }),
+						...(timing.firstTextMs === undefined ? {} : { first_text_ms: timing.firstTextMs }),
 						...(toolCallsLog.length > 0 ? { tool_calls: toolCallsLog } : {}),
 						...(cacheWrite1h ? { cache_write_1h: true } : {}),
 					},
@@ -360,16 +366,9 @@ function createRunMiddleware(params: {
 
 	return {
 		name: "kyla-telemetry-and-persistence",
-		onIteration() {
-			modelCalls += 1;
-		},
 		onChunk(_ctx, chunk) {
 			streamProcessor.processChunk(chunk);
-			if (chunk.type === "TEXT_MESSAGE_CONTENT" && chunk.delta) {
-				if (firstTextMs === undefined) {
-					firstTextMs = Math.round(performance.now() - params.started);
-				}
-			} else if (chunk.type === "RUN_ERROR") {
+			if (chunk.type === "RUN_ERROR") {
 				sawRunError = true;
 			}
 		},
@@ -391,7 +390,7 @@ function createRunMiddleware(params: {
 	};
 }
 
-export function createChatHandler({ auth, db, kylaModel }: CreateChatHandlerDeps) {
+export function createChatHandler({ auth, db, kylaModel, maxIterations, turnBudgetMs }: CreateChatHandlerDeps) {
 	return async (request: Request, log?: ChatLog): Promise<Response> => {
 		const started = performance.now();
 		const workspaceSlug = extractWorkspaceSlug(request);
@@ -469,6 +468,12 @@ export function createChatHandler({ auth, db, kylaModel }: CreateChatHandlerDeps
 			workspaceId,
 		});
 
+		const timingMiddleware = createKylaTimingMiddleware({
+			maxIterations,
+			startedAt: started,
+			turnBudgetMs,
+		});
+
 		const middleware = createRunMiddleware({
 			assistantMessageId,
 			db,
@@ -478,18 +483,20 @@ export function createChatHandler({ auth, db, kylaModel }: CreateChatHandlerDeps
 			runId,
 			started,
 			threadId,
+			timingMiddleware,
 			usageMiddleware,
 			workspaceId,
 		});
 
 		const stream = chat({
 			...createKylaChatOptions(resolvedModel),
+			agentLoopStrategy: timingMiddleware.agentLoopStrategy,
 			tools: [...kylaTools],
 			messages: [...historyMessages, { role: "user", content: message }],
 			threadId,
 			runId,
 			context: { actor, db, workspaceId },
-			middleware: [usageMiddleware, middleware],
+			middleware: [usageMiddleware, timingMiddleware, middleware],
 			abortController,
 		});
 

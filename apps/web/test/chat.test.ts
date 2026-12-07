@@ -56,6 +56,21 @@ async function readSseEvents(response: Response): Promise<Record<string, unknown
 	return parseSseLines(await response.text());
 }
 
+function extractStreamedText(events: readonly Record<string, unknown>[]): string {
+	return events
+		.filter((event) => event.type === "TEXT_MESSAGE_CONTENT")
+		.map((event) => String(event.delta ?? ""))
+		.join("");
+}
+
+function readKylaModelCallMs(fields: Record<string, unknown>): number | undefined {
+	const { kyla } = fields;
+	if (typeof kyla !== "object" || kyla === null || !("model_call_ms" in kyla)) {
+		return undefined;
+	}
+	return typeof kyla.model_call_ms === "number" ? kyla.model_call_ms : undefined;
+}
+
 function createSpyLog() {
 	const fields: Record<string, unknown> = {};
 	const flushedSnapshots: { status: number; snapshot: Record<string, unknown> }[] = [];
@@ -941,7 +956,10 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		// Two model calls (tool call -> final text) with prompt caching enabled on fakeText.
 		const fake = fakeText({ cache: true });
 		fake.setResponses([
-			{ toolCalls: [{ name: "find_deals", input: { query: "Acme" } }] },
+			async () => {
+				await new Promise((resolve) => setTimeout(resolve, 25));
+				return { toolCalls: [{ name: "find_deals", input: { query: "Acme" } }] };
+			},
 			{ text: "Acme is currently in the Lead stage." },
 		]);
 
@@ -952,13 +970,26 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		});
 
 		const threadId = newId("chatThread");
+		const spyLog = createSpyLog();
 		const response = await handler(
-			makeChatRequest(owner.workspace.slug, { threadId, message: "Where is Acme?" }, owner.headers)
+			makeChatRequest(owner.workspace.slug, { threadId, message: "Where is Acme?" }, owner.headers),
+			spyLog.log
 		);
 		expect(response.status).toBe(200);
 		const events = await readSseEvents(response);
 		const runFinishedEvents = events.filter((e) => e.type === "RUN_FINISHED");
 		expect(runFinishedEvents.length).toBeGreaterThanOrEqual(1);
+		expect(fake.state.callCount).toBe(2);
+
+		expect(spyLog.fields.kyla).toMatchObject({
+			model: "fake-model",
+			key_source: "platform",
+			model_calls: 2,
+			stopped_by_budget: false,
+		});
+		const multiCallModelMs = readKylaModelCallMs(spyLog.fields);
+		expect(typeof multiCallModelMs).toBe("number");
+		expect(multiCallModelMs).toBeGreaterThanOrEqual(20);
 
 		const storedMessages = await db.query.chatMessage.findMany({
 			where: { threadId },
@@ -1027,5 +1058,115 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		const [finalBalance] = await db.select().from(creditBalance).where(eq(creditBalance.workspaceId, workspaceId));
 		expect(finalBalance?.balance).toBe(10_000_000 - totalDebited);
 		expect(ledger.at(-1)?.balanceAfter).toBe(finalBalance?.balance);
+	});
+
+	it("stops before the next model call when turnBudgetMs is exceeded, appends the out-of-time line, marks complete, and logs stopped_by_budget and model_call_ms", async () => {
+		const owner = await createSignedInUser();
+		const db = getTestDb();
+		const workspaceId = owner.workspace.id;
+
+		const fake = fakeText();
+		fake.setResponses([
+			async () => {
+				await new Promise((resolve) => setTimeout(resolve, 25));
+				return { toolCalls: [{ name: "find_deals", input: { query: "Acme" } }] };
+			},
+			{ text: "This second model call must never run." },
+		]);
+
+		const handler = createChatHandler({
+			auth: getTestAuth(),
+			db,
+			kylaModel: makeFakeModelResolver(fake),
+			turnBudgetMs: 10,
+		});
+
+		const threadId = newId("chatThread");
+		const spyLog = createSpyLog();
+		const response = await handler(
+			makeChatRequest(owner.workspace.slug, { threadId, message: "Find Acme and summarize" }, owner.headers),
+			spyLog.log
+		);
+		expect(response.status).toBe(200);
+		const events = await readSseEvents(response);
+
+		const outOfTimeLine = 'I ran out of time on this turn. Say "continue" and I\'ll pick up where I stopped.';
+		expect(extractStreamedText(events)).toBe(outOfTimeLine);
+		expect(fake.state.callCount).toBe(1);
+
+		const storedMessages = await db.query.chatMessage.findMany({
+			where: { threadId },
+			orderBy: { createdAt: "asc" },
+		});
+		expect(storedMessages).toHaveLength(2);
+		const [, assistantMessage] = storedMessages;
+		expect(assistantMessage?.status).toBe("complete");
+		expect(assistantMessage?.parts.some((part) => part.type === "tool-call" && part.name === "find_deals")).toBe(true);
+		expect(assistantMessage?.parts.at(-1)).toEqual({
+			type: "text",
+			content: outOfTimeLine,
+		});
+
+		const usageRows = await db
+			.select()
+			.from(usageRow)
+			.where(eq(usageRow.workspaceId, workspaceId))
+			.orderBy(asc(usageRow.iteration));
+		expect(usageRows).toHaveLength(1);
+		expect(usageRows[0]).toMatchObject({
+			workspaceId,
+			runId: assistantMessage?.runId,
+			threadId,
+			iteration: 0,
+			usageReported: true,
+		});
+
+		expect(spyLog.fields.outcome).toBe("finished");
+		expect(spyLog.fields.kyla).toMatchObject({
+			model: "fake-model",
+			key_source: "platform",
+			model_calls: 1,
+			stopped_by_budget: true,
+		});
+		const modelCallMs = readKylaModelCallMs(spyLog.fields);
+		expect(typeof modelCallMs).toBe("number");
+		expect(modelCallMs).toBeGreaterThanOrEqual(20);
+	});
+
+	it("enforces maxIterations without flagging stopped_by_budget or appending the out-of-time line", async () => {
+		const owner = await createSignedInUser();
+		const db = getTestDb();
+
+		const fake = fakeText();
+		fake.setResponses([
+			{ toolCalls: [{ name: "find_deals", input: { query: "Acme" } }] },
+			{ text: "Second call blocked by maxIterations" },
+		]);
+
+		const handler = createChatHandler({
+			auth: getTestAuth(),
+			db,
+			kylaModel: makeFakeModelResolver(fake),
+			maxIterations: 1,
+			turnBudgetMs: 60_000,
+		});
+
+		const threadId = newId("chatThread");
+		const spyLog = createSpyLog();
+		const response = await handler(
+			makeChatRequest(owner.workspace.slug, { threadId, message: "Find Acme" }, owner.headers),
+			spyLog.log
+		);
+		expect(response.status).toBe(200);
+		const events = await readSseEvents(response);
+
+		expect(fake.state.callCount).toBe(1);
+		expect(extractStreamedText(events)).toBe("");
+		expect(spyLog.fields.outcome).toBe("finished");
+		expect(spyLog.fields.kyla).toMatchObject({
+			model_calls: 1,
+			stopped_by_budget: false,
+		});
+		expect(typeof readKylaModelCallMs(spyLog.fields)).toBe("number");
 	});
 });

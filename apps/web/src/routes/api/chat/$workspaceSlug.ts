@@ -14,6 +14,8 @@ const handleChat = createChatHandler({
 		apiKey: ENV.AI_GATEWAY_API_KEY,
 		model: ENV.KYLA_MODEL,
 	}),
+	maxIterations: ENV.KYLA_MAX_ITERATIONS,
+	turnBudgetMs: ENV.KYLA_TURN_BUDGET_MS,
 });
 
 function createStreamingChatLog(request: Request): ChatLog {
