@@ -132,6 +132,7 @@ Moved out of the MVP:
   - newsletters;
   - embedding search, if Kyla's answers fall short;
   - Kyla auto-replies;
+  - optional workspace-shared Kyla threads (currently per-user), so teams and agencies can triage plays and deals with Kyla together (see [Planhat comparison](research/planhat-comparison.md));
   - Code Mode batching.
 - **Post-MVP hosting decision (not a feature):** compare the cost and upkeep of running zero-cache on Fly with [Cloud Zero](https://zero.rocicorp.dev/docs/cloud-zero), Rocicorp's managed service. Use the POC measurements: can a second tab still show a write within 1 second? Stay on Fly unless switching is worthwhile. This decision affects hosted openlangen only, not Kyla's worker or the self-hosted Docker Compose setup.
 - **Post-MVP scheduling decision:** before speccing booking pages, compare the Cal.diy port with [coss.com Scheduling](https://coss.com/docs/scheduling), the hosted scheduling API from the Cal.com team. Port Cal.diy unless switching is worthwhile. Switching would skip the port, but:
@@ -185,6 +186,7 @@ Moved out of the MVP:
 
 ### Records and deals
 - **Deals:** each has an amount, a currency (the workspace default unless set) and a result of won or lost. Totals are grouped by currency, with no conversion. The core has no product catalog, line items or quote builder.
+- **External IDs:** from MVP 1, map records (`person`, `company`, `deal` and custom objects) to external system identifiers (`source` + `external_id`) so CSV dedupe, HubSpot/Pipedrive importers (Beta 4) and accounting/downstream syncs stay idempotent. Prefer a separate joinable table (e.g. `record_external_id`) over single-source columns so one record can link to multiple external systems without bloating Zero sync; finalize the schema when speccing MVP 1 (see [Planhat comparison](research/planhat-comparison.md)).
 - **Order:** anything people arrange by hand keeps its place in a position key that sorts as text, so a drag rewrites one row and syncs one change (ADR 0012). That covers stages, deals within a board column, sidebar items, views, page blocks and record-page sections. The public API shows the order as an integer rank, never the key.
 - **Accounting plugins** create quotes and invoices in the customer's tool. They write the status, a link and the PDF back to the deal timeline. QuickBooks comes first (Beta), Xero next, and LATAM tools when a design partner asks.
 - **Win probability:** the stage's default, adjusted by fixed rules with the reasons shown. The rules use the latest reply type, whether a meeting is booked, days since the last activity, and days in the stage. A value set by hand always wins and is labelled manual.
@@ -250,7 +252,7 @@ Moved out of the MVP:
 
 ## Open items
 - **Beta-gate prices:** the price per extra linked workspace, the included credits for linked workspaces, and any trial.
-- **Composio's terms, §3:** they say the license "does not include any resale or commercial use of the platform". Ask Composio before Beta.
+- **Composio's terms, §3:** they say the license "does not include any resale or commercial use of the platform". Ask Composio before Beta. If needed (or alongside Composio in Beta 6 Plugins), evaluate letting Kyla consume external MCP tool servers directly (bidirectional MCP with workspace or per-user auth; see [Planhat comparison](research/planhat-comparison.md)).
 - **SSO and SCIM setup screens:** which milestone builds them. The plugins are free; Better Auth sells only these screens.
 - **Tested in the POC:** whether Zero gets event triggers on PlanetScale; whether a role created in SQL works through PgBouncer; `CONNECTION LIMIT` on that role; and whether Claude Desktop speaks the 2026-07-28 MCP protocol that Better Auth's recommended MCP setup expects.
 

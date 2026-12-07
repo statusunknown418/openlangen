@@ -229,3 +229,7 @@ After changing auth plugins or schema options, run `bun run auth:generate` from 
 ## IDs
 
 Every ID is `<prefix>_<cuid2>` (for example `usr_…`, `org_…`, `deal_…`), made by `newId(model)` from `@openlangen/id`; `isId(model, value)` checks one. Better Auth uses it through `advanced.database.generateId`, and a model without a prefix throws. A change that adds a table, enables a Better Auth model or mints a new kind of ID adds its prefix to `ID_PREFIXES` in the same change.
+
+## License
+
+This project is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`).
