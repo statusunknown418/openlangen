@@ -398,10 +398,14 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		const fake = fakeText({ tokensPerSecond: 12 });
 		fake.setResponses([{ text: fullReply }]);
 
+		const pendingBackground: Promise<unknown>[] = [];
 		const handler = createChatHandler({
 			auth: getTestAuth(),
 			db,
 			kylaModel: makeFakeModelResolver(fake),
+			waitUntil: (promise) => {
+				pendingBackground.push(promise);
+			},
 		});
 
 		const threadId = newId("chatThread");
@@ -412,6 +416,7 @@ describe("POST /api/chat/$workspaceSlug", () => {
 		);
 		expect(response.status).toBe(200);
 		expect(response.body).not.toBeNull();
+		expect(pendingBackground).toHaveLength(1);
 
 		const reader = response.body?.getReader();
 		if (!reader) {
@@ -433,6 +438,9 @@ describe("POST /api/chat/$workspaceSlug", () => {
 				break;
 			}
 		}
+
+		await Promise.all(pendingBackground);
+		expect(spyLog.flushedSnapshots).toHaveLength(1);
 
 		expect(streamedText.length).toBeGreaterThan(0);
 		expect(streamedText.length).toBeLessThan(fullReply.length);

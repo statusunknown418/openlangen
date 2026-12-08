@@ -1,7 +1,7 @@
 import { createKylaModel } from "@openlangen/kyla";
 import { createFileRoute } from "@tanstack/react-router";
+import { waitUntil } from "@vercel/functions";
 import { createRequestLogger } from "evlog";
-import { useNitroHooks as getNitroHooks } from "nitro/app";
 import { useRequest as getNitroRequest } from "nitro/context";
 import { type ChatLog, createChatHandler } from "../../../chat/handler";
 import { ENV } from "../../../env.server";
@@ -16,6 +16,7 @@ const handleChat = createChatHandler({
 	}),
 	maxIterations: ENV.KYLA_MAX_ITERATIONS,
 	turnBudgetMs: ENV.KYLA_TURN_BUDGET_MS,
+	waitUntil,
 });
 
 function createStreamingChatLog(request: Request): ChatLog {
@@ -25,6 +26,7 @@ function createStreamingChatLog(request: Request): ChatLog {
 		method: request.method,
 		path: pathname,
 		requestId: typeof requestId === "string" ? requestId : undefined,
+		waitUntil,
 	});
 	let flushed = false;
 
@@ -32,24 +34,13 @@ function createStreamingChatLog(request: Request): ChatLog {
 		set(fields) {
 			logger.set(fields);
 		},
-		async flush(status) {
+		flush(status) {
 			if (flushed) {
 				return;
 			}
 			flushed = true;
 			logger.set({ status });
-			const emitted = logger.emit();
-			if (!emitted) {
-				return;
-			}
-			try {
-				await getNitroHooks().callHook("evlog:drain", {
-					event: emitted,
-					request: { method: request.method, path: pathname },
-				});
-			} catch {
-				// Drain failures must never break the chat response.
-			}
+			logger.emit();
 		},
 	};
 }

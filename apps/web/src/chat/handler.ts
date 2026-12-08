@@ -38,6 +38,7 @@ export interface CreateChatHandlerDeps {
 	kylaModel: KylaModelResolver;
 	maxIterations?: number;
 	turnBudgetMs?: number;
+	waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 const NOT_A_MEMBER_MESSAGE = "You're no longer a member of this workspace";
@@ -289,6 +290,7 @@ function createRunMiddleware(params: {
 	db: Database;
 	log: ChatLog | undefined;
 	onCleanup: () => void;
+	onSettled: () => void;
 	resolvedModel: KylaModelResult;
 	runId: string;
 	started: number;
@@ -336,30 +338,34 @@ function createRunMiddleware(params: {
 		const timing = params.timingMiddleware.getTelemetry();
 		ctx.defer(
 			(async () => {
-				const { cacheWrite1h, errors: usageErrors } = await params.usageMiddleware.whenSettled();
-				params.log?.set({
-					route: CHAT_ROUTE_PATH,
-					workspaceId: params.workspaceId,
-					threadId: params.threadId,
-					runId: params.runId,
-					actorKind: "kyla",
-					outcome,
-					coreMs: totalCoreMs,
-					durationMs,
-					kyla: {
-						model: params.resolvedModel.model,
-						key_source: params.resolvedModel.keySource,
-						model_calls: timing.modelCalls,
-						stopped_by_budget: timing.stoppedByBudget,
-						...(timing.maxModelCallMs === undefined ? {} : { model_call_ms: timing.maxModelCallMs }),
-						...(timing.firstTextMs === undefined ? {} : { first_text_ms: timing.firstTextMs }),
-						...(toolCallsLog.length > 0 ? { tool_calls: toolCallsLog } : {}),
-						...(cacheWrite1h ? { cache_write_1h: true } : {}),
-					},
-					...(usageErrors.length > 0 ? { usageErrors: usageErrors.map(formatErrorForLog) } : {}),
-					...(error instanceof Error ? { error: { name: error.name, message: error.message } } : {}),
-				});
-				await params.log?.flush?.(200);
+				try {
+					const { cacheWrite1h, errors: usageErrors } = await params.usageMiddleware.whenSettled();
+					params.log?.set({
+						route: CHAT_ROUTE_PATH,
+						workspaceId: params.workspaceId,
+						threadId: params.threadId,
+						runId: params.runId,
+						actorKind: "kyla",
+						outcome,
+						coreMs: totalCoreMs,
+						durationMs,
+						kyla: {
+							model: params.resolvedModel.model,
+							key_source: params.resolvedModel.keySource,
+							model_calls: timing.modelCalls,
+							stopped_by_budget: timing.stoppedByBudget,
+							...(timing.maxModelCallMs === undefined ? {} : { model_call_ms: timing.maxModelCallMs }),
+							...(timing.firstTextMs === undefined ? {} : { first_text_ms: timing.firstTextMs }),
+							...(toolCallsLog.length > 0 ? { tool_calls: toolCallsLog } : {}),
+							...(cacheWrite1h ? { cache_write_1h: true } : {}),
+						},
+						...(usageErrors.length > 0 ? { usageErrors: usageErrors.map(formatErrorForLog) } : {}),
+						...(error instanceof Error ? { error: { name: error.name, message: error.message } } : {}),
+					});
+					await params.log?.flush?.(200);
+				} finally {
+					params.onSettled();
+				}
 			})()
 		);
 	};
@@ -390,7 +396,14 @@ function createRunMiddleware(params: {
 	};
 }
 
-export function createChatHandler({ auth, db, kylaModel, maxIterations, turnBudgetMs }: CreateChatHandlerDeps) {
+export function createChatHandler({
+	auth,
+	db,
+	kylaModel,
+	maxIterations,
+	turnBudgetMs,
+	waitUntil,
+}: CreateChatHandlerDeps) {
 	return async (request: Request, log?: ChatLog): Promise<Response> => {
 		const started = performance.now();
 		const workspaceSlug = extractWorkspaceSlug(request);
@@ -474,11 +487,17 @@ export function createChatHandler({ auth, db, kylaModel, maxIterations, turnBudg
 			turnBudgetMs,
 		});
 
+		let resolveTurnSettled: (() => void) | undefined;
+		const turnSettled = new Promise<void>((resolve) => {
+			resolveTurnSettled = resolve;
+		});
+
 		const middleware = createRunMiddleware({
 			assistantMessageId,
 			db,
 			log,
 			onCleanup: () => request.signal.removeEventListener("abort", onRequestAbort),
+			onSettled: () => resolveTurnSettled?.(),
 			resolvedModel,
 			runId,
 			started,
@@ -488,18 +507,26 @@ export function createChatHandler({ auth, db, kylaModel, maxIterations, turnBudg
 			workspaceId,
 		});
 
-		const stream = chat({
-			...createKylaChatOptions(resolvedModel),
-			agentLoopStrategy: timingMiddleware.agentLoopStrategy,
-			tools: [...kylaTools],
-			messages: [...historyMessages, { role: "user", content: message }],
-			threadId,
-			runId,
-			context: { actor, db, workspaceId },
-			middleware: [usageMiddleware, timingMiddleware, middleware],
-			abortController,
-		});
+		let stream: ReturnType<typeof chat>;
+		try {
+			stream = chat({
+				...createKylaChatOptions(resolvedModel),
+				agentLoopStrategy: timingMiddleware.agentLoopStrategy,
+				tools: [...kylaTools],
+				messages: [...historyMessages, { role: "user", content: message }],
+				threadId,
+				runId,
+				context: { actor, db, workspaceId },
+				middleware: [usageMiddleware, timingMiddleware, middleware],
+				abortController,
+			});
+		} catch (error) {
+			request.signal.removeEventListener("abort", onRequestAbort);
+			resolveTurnSettled?.();
+			throw error;
+		}
 
+		waitUntil?.(turnSettled);
 		return toServerSentEventsResponse(stream, { abortController });
 	};
 }
