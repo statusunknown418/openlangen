@@ -1,4 +1,4 @@
-# Dev-only local full stack (Postgres 18 + zero-cache 1.11.4).
+# Dev-only local full stack (Postgres 18 + zero-cache 1.12.0).
 # Separate from the self-host compose file (ADR 0007, MVP 7).
 name: openlangen-dev
 
@@ -22,7 +22,7 @@ services:
       retries: 30
 
   zero-cache:
-    image: docker.io/rocicorp/zero:1.11.4
+    image: docker.io/rocicorp/zero:1.12.0
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,6 +42,7 @@ services:
       ZERO_QUERY_URL: http://host.docker.internal:3001/api/zero/query
       ZERO_MUTATE_URL: http://host.docker.internal:3001/api/zero/mutate
       ZERO_REPLICA_FILE: /data/replica.db
+      ZERO_UPSTREAM_PG_REPLICATION_SLOT_PER_REPLICA: "false"
     volumes:
       - openlangen_dev_zero_replica:/data
 

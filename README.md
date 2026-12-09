@@ -49,7 +49,7 @@ Open [http://localhost:3001](http://localhost:3001) in your browser to see the f
 
 ## Run the full stack locally
 
-To run the full realtime stack locally (Postgres 18 with `wal_level=logical`, `rocicorp/zero:1.11.4` on port `4848`, and the web app on port `3001`) using either Apple `container` or Docker Compose (`compose.dev.yaml`, separate from MVP 7's self-host compose file):
+To run the full realtime stack locally (Postgres 18 with `wal_level=logical`, `rocicorp/zero:1.12.0` on port `4848`, and the web app on port `3001`) using either Apple `container` or Docker Compose (`compose.dev.yaml`, separate from MVP 7's self-host compose file):
 
 ```bash
 bun run dev:local
@@ -59,7 +59,7 @@ This runs the required startup sequence automatically:
 
 1. Starts local Postgres 18 on `127.0.0.1:54328` (`wal_level=logical`).
 2. Runs `bun run db:migrate` against that database so the `zero_app` publication exists before zero-cache's first sync.
-3. Starts `rocicorp/zero:1.11.4` on `http://localhost:4848` with the SQLite replica stored on a named volume (`openlangen_dev_zero_replica`), `ZERO_APP_PUBLICATIONS=zero_app`, `ZERO_ENABLE_CRUD_MUTATIONS=false`, and `ZERO_QUERY_URL`/`ZERO_MUTATE_URL` pointing at the dev server on port `3001`.
+3. Starts `rocicorp/zero:1.12.0` on `http://localhost:4848` with the SQLite replica stored on a named volume (`openlangen_dev_zero_replica`), `ZERO_APP_PUBLICATIONS=zero_app`, `ZERO_ENABLE_CRUD_MUTATIONS=false`, and `ZERO_QUERY_URL`/`ZERO_MUTATE_URL` pointing at the dev server on port `3001`.
 4. Starts the web app at [http://localhost:3001](http://localhost:3001) with `DATABASE_URL`, `DATABASE_DIRECT`, and `ZERO_CACHE_URL` pointing at the local services.
 
 ### Signing in locally
@@ -197,7 +197,7 @@ openlangen/
 ## Available Scripts
 
 - `bun run dev`: Start all applications in development mode
-- `bun run dev:local`: Start local Postgres 18, migrate, start `rocicorp/zero:1.11.4`, and run the web app
+- `bun run dev:local`: Start local Postgres 18, migrate, start `rocicorp/zero:1.12.0`, and run the web app
 - `bun run dev:local:reset`: Drop the local `zero-cache` replica volume
 - `bun run dev:add-members <slug>`: Add `member` and custom read-only `viewer` users to a local workspace
 - `bun run build`: Build all applications

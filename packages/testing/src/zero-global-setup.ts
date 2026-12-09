@@ -8,7 +8,7 @@ import { createTestDatabase } from "./global-setup";
 
 const execFileAsync = promisify(execFile);
 
-const ZERO_IMAGE = "docker.io/rocicorp/zero:1.11.4";
+const ZERO_IMAGE = "docker.io/rocicorp/zero:1.12.0";
 const READY_ATTEMPTS = 60;
 const READY_DELAY_MS = 1000;
 
@@ -109,6 +109,8 @@ function zeroCacheEnvArgs(containerDbUrl: string, extraEnv: string[] = []): stri
 		"ZERO_APP_PUBLICATIONS=zero_app",
 		"--env",
 		"ZERO_ENABLE_CRUD_MUTATIONS=false",
+		"--env",
+		"ZERO_UPSTREAM_PG_REPLICATION_SLOT_PER_REPLICA=false",
 		"--env",
 		"ZERO_QUERY_URL=http://127.0.0.1:3001/api/zero/query",
 		"--env",

@@ -113,7 +113,7 @@ async function runMigrations() {
 }
 
 async function startZeroCache() {
-	console.log("3/4 Starting rocicorp/zero:1.11.4 on port 4848...");
+	console.log("3/4 Starting rocicorp/zero:1.12.0 on port 4848...");
 	if (!useAppleContainer) {
 		await $`docker compose -f ${COMPOSE_FILE} up -d zero-cache`;
 		await waitForZeroCache();
@@ -133,7 +133,7 @@ async function startZeroCache() {
 	// Recreate zero-cache so updated Postgres/host IPs are always fresh.
 	await $`container stop ${ZERO_CONTAINER}`.quiet().nothrow();
 	await $`container rm ${ZERO_CONTAINER}`.quiet().nothrow();
-	await $`container run --detach --name ${ZERO_CONTAINER} --publish 127.0.0.1:4848:4848 --volume ${ZERO_VOLUME}:/data --env ZERO_ADMIN_PASSWORD=dev-admin-password --env ZERO_UPSTREAM_DB=${containerDbUrl} --env ZERO_CVR_DB=${containerDbUrl} --env ZERO_CHANGE_DB=${containerDbUrl} --env ZERO_APP_PUBLICATIONS=zero_app --env ZERO_ENABLE_CRUD_MUTATIONS=false --env ZERO_QUERY_URL=http://${hostIp}:3001/api/zero/query --env ZERO_MUTATE_URL=http://${hostIp}:3001/api/zero/mutate --env ZERO_REPLICA_FILE=/data/replica.db docker.io/rocicorp/zero:1.11.4`;
+	await $`container run --detach --name ${ZERO_CONTAINER} --publish 127.0.0.1:4848:4848 --volume ${ZERO_VOLUME}:/data --env ZERO_ADMIN_PASSWORD=dev-admin-password --env ZERO_UPSTREAM_DB=${containerDbUrl} --env ZERO_CVR_DB=${containerDbUrl} --env ZERO_CHANGE_DB=${containerDbUrl} --env ZERO_APP_PUBLICATIONS=zero_app --env ZERO_ENABLE_CRUD_MUTATIONS=false --env ZERO_UPSTREAM_PG_REPLICATION_SLOT_PER_REPLICA=false --env ZERO_QUERY_URL=http://${hostIp}:3001/api/zero/query --env ZERO_MUTATE_URL=http://${hostIp}:3001/api/zero/mutate --env ZERO_REPLICA_FILE=/data/replica.db docker.io/rocicorp/zero:1.12.0`;
 	await waitForZeroCache();
 }
 

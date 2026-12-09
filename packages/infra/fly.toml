@@ -7,10 +7,12 @@ primary_region = "iad"
 kill_timeout = 300
 
 [build]
-image = "rocicorp/zero:1.11.4"
+image = "rocicorp/zero:1.12.0"
 
 [env]
 ZERO_REPLICA_FILE = "/data/replica.db"
+# Single-node Fly without Litestream: reuse the shared replication slot instead of creating one per replica.
+ZERO_UPSTREAM_PG_REPLICATION_SLOT_PER_REPLICA = "false"
 ZERO_ENABLE_CRUD_MUTATIONS = "false"
 # Inert while CRUD mutations are off; kept so enabling them cannot open 20 upstream connections.
 ZERO_UPSTREAM_MAX_CONNS = "1"
